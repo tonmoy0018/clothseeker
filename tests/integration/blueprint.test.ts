@@ -1,17 +1,29 @@
+import { randomUUID } from "node:crypto";
+
+import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ForbiddenError } from "@/lib/auth/policy";
+import { ForbiddenError, type Actor } from "@/lib/auth/policy";
+import { garmentImage } from "@/lib/ai/worker/try-on";
 import { startingBlueprint } from "@/lib/blueprint/blueprint";
+import { lengthAtSizeMCm } from "@/lib/blueprint/measurements";
+import { tshirtOutline } from "@/lib/blueprint/outline";
+import { blueprintAreas, pictureFrame } from "@/lib/blueprint/template";
 import { DEFAULT_TSHIRT_TEMPLATE_CONFIG } from "@/lib/catalog/default-template";
 import { SIZE_ORDER } from "@/lib/catalog/size-chart";
-import { DesignError, getDesignForEdit, saveBlueprintDesign, saveDesign } from "@/lib/design/service";
+import { addDesignToCart, DesignError, getDesignForEdit, saveBlueprintDesign, saveDesign } from "@/lib/design/service";
+import { placeOrder } from "@/lib/orders/checkout";
+import { parsePrintFiles } from "@/lib/orders/print-files";
+import { MockPaymentProvider } from "@/lib/payments/mock";
+import { PREVIEW_WIDTH } from "@/lib/renderer/render";
 import { addToCart } from "@/lib/shop/cart";
 import { findBlueprintProduct, listProducts, parseProductFilters } from "@/lib/shop/catalog";
 import { ShopError } from "@/lib/shop/errors";
+import { designSignature } from "@/lib/tryon/rules";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { MemoryStorageAdapter } from "@/lib/storage/memory";
 import type { Blueprint } from "@/types/blueprint";
-import { parseDesignSpec } from "@/types/design-spec";
+import { parseDesignSpec, type DesignLayer } from "@/types/design-spec";
 
 import { createProduct, createUser, db, resetDatabaseBeforeEach } from "./helpers";
 
@@ -145,6 +157,97 @@ describe("a blueprint design saved from the design screen", () => {
     await expectDesignError(saveDesign(db, storage, customer, { designId: saved.designId, spec: withoutBlueprint }), "INVALID");
     const unsewable = { ...spec, blueprint: blueprint({ measurements: { ...blueprint().measurements, hemCm: 100 } }) };
     await expectDesignError(saveDesign(db, storage, customer, { designId: saved.designId, spec: unsewable }), "INVALID");
+  });
+});
+
+describe("the T-shirt drawn from its blueprint", () => {
+  const provider = new MockPaymentProvider("test-webhook-secret-0123456789abcdef");
+  const ADDRESS = { name: "Ava Rahman", phone: "+8801712345678", line1: "House 12, Road 5, Dhanmondi", city: "Dhaka", postalCode: "1205" };
+
+  /** A saved blueprint design, then coloured with a text item on its left sleeve, from the design screen. */
+  async function decorated(customer: Actor, input: Blueprint, box: Partial<Pick<DesignLayer, "x" | "y" | "w" | "h">> = {}) {
+    const first = await saveBlueprintDesign(db, storage, customer, { blueprint: input });
+    const spec = parseDesignSpec((await db.design.findUniqueOrThrow({ where: { id: first.designId } })).spec);
+    const text: DesignLayer = { id: "sleeve-text", areaId: "left-sleeve", kind: "text", x: 0.2, y: 0.3, w: 0.5, h: 0.15, rotation: 0, text: { content: "TEAM", fontId: "inter", color: "#f7f7f4" }, ...box };
+    return saveDesign(db, storage, customer, { designId: first.designId, spec: { ...spec, parts: { body: { color: "#1b1b1b" }, sleeves: { color: "#6e2132" } }, layers: [text] } });
+  }
+
+  it("places items in the print areas drawn for it, prices each custom measurement and previews the drawn garment", async () => {
+    await tshirtProduct();
+    const customer = await createUser();
+    const input = blueprint();
+    const custom = { ...input, measurements: { ...input.measurements, lengthCm: input.measurements.lengthCm + 8, sleeveCm: input.measurements.sleeveCm + 6 } };
+
+    const saved = await decorated(customer, custom);
+
+    // Base, oversized fit, long sleeves, a text item and two measurements cut to measure.
+    expect(saved.price.lines.map((l) => [l.label, l.amountMinor])).toEqual([
+      ["T-shirt, size L", BASE_MINOR],
+      ["Fit: Oversized", 15_000],
+      ["Sleeves: Long", 12_000],
+      ["Custom measurement × 2", 10_000],
+      ["Text", DEFAULT_TSHIRT_TEMPLATE_CONFIG.addOns.textMinor],
+    ]);
+    const preview = await storage.get(BUCKETS.designAssets, saved.previewKey);
+    if (!preview) throw new Error("no preview");
+    const { data, info } = await sharp(preview).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(info.width).toBe(PREVIEW_WIDTH);
+    // The middle of the body is the design's near-black, drawn from the blueprint (no template pictures exist).
+    const frame = pictureFrame(tshirtOutline(custom));
+    const y = Math.round(((custom.measurements.lengthCm * 0.6 - frame.minY) / frame.heightCm) * info.height);
+    const i = (y * info.width + Math.round(info.width / 2)) * 3;
+    expect(Math.max(data[i] ?? 255, data[i + 1] ?? 255, data[i + 2] ?? 255)).toBeLessThan(60);
+  });
+
+  it("refuses an item that doesn't fit the sleeve this blueprint draws", async () => {
+    await tshirtProduct();
+    const customer = await createUser();
+    await expect(decorated(customer, blueprint(), { x: 0.5, w: 0.7 })).rejects.toSatisfy((e) => e instanceof DesignError && e.code === "INVALID" && e.message.includes("Left sleeve"));
+  });
+
+  it("is ordered instantly with print files at the blueprint's sizes, and only by its owner", async () => {
+    await tshirtProduct();
+    const customer = await createUser();
+    const other = await createUser();
+    const input = blueprint();
+    const saved = await decorated(customer, input);
+
+    await expectDesignError(addDesignToCart(db, storage, other, saved.designId), "NOT_FOUND");
+    await addDesignToCart(db, storage, customer, saved.designId);
+    const placed = await placeOrder(db, storage, provider, customer, { idempotencyKey: randomUUID(), zone: "INSIDE_DHAKA", address: ADDRESS }, { returnUrlFor: (id) => `/account/orders/${id}` });
+
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId: placed.orderId } });
+    expect(item).toMatchObject({ kind: "CUSTOM_DESIGN", status: "PENDING_PAYMENT", unitPriceMinor: saved.price.totalMinor, size: "L" });
+    expect(parseDesignSpec(item.designSpec).blueprint).toEqual(input);
+    const sleeve = blueprintAreas(input).find((a) => a.id === "left-sleeve");
+    const files = parsePrintFiles(item.printFiles);
+    expect(files.map((f) => [f.areaId, f.widthCm, f.heightCm])).toEqual([["left-sleeve", sleeve?.widthCm, sleeve?.heightCm]]);
+    expect(files.every((f) => storage.has(BUCKETS.designAssets, f.key))).toBe(true);
+  });
+});
+
+describe("try-on and the 3D view of a blueprint T-shirt", () => {
+  it("get the garment drawn from its blueprint, as long as the customer made it", async () => {
+    await tshirtProduct();
+    const customer = await createUser();
+    const input = blueprint();
+    const saved = await saveBlueprintDesign(db, storage, customer, { blueprint: input });
+    const spec = parseDesignSpec((await db.design.findUniqueOrThrow({ where: { id: saved.designId } })).spec);
+    const coloured = { ...spec, parts: { body: { color: "#1f2a44" } } };
+
+    const garment = await garmentImage({ db, storage }, { customerId: customer.id }, { kind: "design", designId: saved.designId, spec: coloured }, designSignature(coloured));
+
+    expect(garment.type).toBe("tshirt");
+    expect(garment.lengthCm).toBe(lengthAtSizeMCm(input));
+    // The cut-out is the garment alone: transparent around it, the design's navy inside.
+    const { data, info } = await sharp(garment.cutout).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(data[3]).toBe(0);
+    const centre = (Math.round(info.height / 2) * info.width + Math.round(info.width / 2)) * 4;
+    expect(data[centre + 3]).toBe(255);
+    expect(data[centre + 2] ?? 0).toBeGreaterThan(data[centre] ?? 0);
+    // Another length is another garment: its try-on isn't reused.
+    const longer = { ...coloured, blueprint: { ...input, measurements: { ...input.measurements, lengthCm: input.measurements.lengthCm + 4 } } };
+    expect(designSignature(longer)).not.toBe(designSignature(coloured));
   });
 });
 

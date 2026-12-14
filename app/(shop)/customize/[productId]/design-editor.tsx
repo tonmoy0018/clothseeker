@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { FONTS, fontUrl } from "@/lib/catalog/fonts";
 import { GARMENT_TYPES } from "@/lib/catalog/garment-types";
 import { decorationSvg } from "@/lib/catalog/decorations";
-import { tshirtOutline } from "@/lib/blueprint/outline";
-import { outlineSvg } from "@/lib/blueprint/svg";
+import { withBlueprintPictureUrls } from "@/lib/blueprint/picture";
+import { templateForDesign } from "@/lib/blueprint/template";
 import type { FabricField } from "@/lib/design/fabric-warp";
 import { garmentPicture } from "@/lib/design/garment-variant";
 import { hasMaterialLook } from "@/lib/design/material-look";
@@ -22,7 +22,6 @@ import { validateDesignAgainstTemplate, type DesignIssue } from "@/lib/design/va
 import type { Size } from "@/lib/generated/prisma/enums";
 import { formatBDT } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import type { Blueprint } from "@/types/blueprint";
 import { DESIGN_SPEC_VERSION, parseDesignSpec, type DesignLayer, type DesignSpec } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
@@ -95,20 +94,6 @@ function readDraft(p: DesignEditorProps): DesignSpec | null {
   return null;
 }
 
-/** The blueprint's drawing of one side as a garment picture, in the design's colours (900 px wide). */
-async function blueprintGarment(blueprint: Blueprint, parts: DesignSpec["parts"], side: "front" | "back"): Promise<HTMLCanvasElement> {
-  const body = parts.body?.color ?? "#f7f7f4";
-  const svg = outlineSvg(tshirtOutline(blueprint), side, { body, sleeves: parts.sleeves?.color ?? body, neckband: parts.neckband?.color ?? body }, 900);
-  const image = new window.Image(); // next/image takes the name `Image` here
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  canvas.getContext("2d")?.drawImage(image, 0, 0);
-  return canvas;
-}
-
 function defaultSpec(p: DesignEditorProps): DesignSpec {
   return {
     version: DESIGN_SPEC_VERSION,
@@ -140,11 +125,14 @@ function centredBox(area: { widthCm: number; heightCm: number }, fraction: numbe
 }
 
 export function DesignEditor(props: DesignEditorProps) {
-  const { config } = props;
   const router = useRouter();
   // Client-only component (loaded with ssr: false), so the initializer can read sessionStorage.
   const [restoredDraft] = useState(() => (props.initialDesign ? null : readDraft(props)));
   const [spec, setSpec] = useState<DesignSpec>(() => props.initialDesign?.spec ?? restoredDraft ?? defaultSpec(props));
+  // A blueprint T-shirt is drawn from its own template (pictures, masks and print areas from its blueprint).
+  const blueprint = spec.blueprint;
+  const config = useMemo(() => templateForDesign(props.config, { blueprint }), [props.config, blueprint]);
+  const imageUrls = useMemo(() => withBlueprintPictureUrls(config, props.imageUrls), [config, props.imageUrls]);
   const [past, setPast] = useState<DesignSpec[]>([]);
   const [future, setFuture] = useState<DesignSpec[]>([]);
   const [designId, setDesignId] = useState<string | null>(props.initialDesign?.designId ?? null);
@@ -221,12 +209,12 @@ export function DesignEditor(props: DesignEditorProps) {
       config.regions.flatMap((region) => {
         const part = spec.parts[region.id];
         const maskKey = pictures[s].maskFor(region.id);
-        const maskUrl = maskKey ? props.imageUrls[maskKey] : undefined;
+        const maskUrl = maskKey ? imageUrls[maskKey] : undefined;
         if (!part || !maskUrl || !region.recolorable) return [];
         return [{ maskUrl, color: part.color, pattern: part.pattern ?? null, print: clientPrint(part.print) }];
       });
     return { front: fills("front"), back: fills("back") };
-  }, [config.regions, pictures, spec.parts, props.imageUrls, clientPrint]);
+  }, [config.regions, pictures, spec.parts, imageUrls, clientPrint]);
 
   // The chosen fabric's look over the whole garment, as the server draws it (plan.material).
   const materialBySide = useMemo(() => {
@@ -237,12 +225,12 @@ export function DesignEditor(props: DesignEditorProps) {
       pictureWidthCm: widthCm,
       maskUrls: config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       }),
     });
     return { front: forSide("front"), back: forSide("back") };
-  }, [spec.material, config.materials.default, config.regions, pictures, props.imageUrls, widthCm]);
+  }, [spec.material, config.materials.default, config.regions, pictures, imageUrls, widthCm]);
 
   // Over each side: the garment off the fabric, to trim items in areas that keep to the fabric. Each
   // overlay remembers the garment picture it was made from and is only used while that one is shown.
@@ -254,7 +242,7 @@ export function DesignEditor(props: DesignEditorProps) {
       const garment = garments[s];
       const maskUrls = config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       });
       if (!garment || maskUrls.length === 0 || !config.placementAreas.some((a) => a.side === s && a.clipToFabric)) continue;
@@ -267,7 +255,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [garments, pictures, config.regions, config.placementAreas, props.imageUrls]);
+  }, [garments, pictures, config.regions, config.placementAreas, imageUrls]);
   // The fabric's shape for each side, so items look printed on it (bent along folds, shaded, wrapped).
   type Shape = { garment: HTMLCanvasElement; field: FabricField };
   const [shapes, setShapes] = useState<{ front: Shape | null; back: Shape | null }>({ front: null, back: null });
@@ -277,7 +265,7 @@ export function DesignEditor(props: DesignEditorProps) {
       const garment = garments[s];
       const maskUrls = config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       });
       if (!garment || maskUrls.length === 0) continue;
@@ -290,7 +278,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [garments, pictures, config.regions, props.imageUrls]);
+  }, [garments, pictures, config.regions, imageUrls]);
   const fieldFor = (s: "front" | "back") => {
     const shape = shapes[s];
     return shape && shape.garment === garments[s] ? shape.field : null;
@@ -301,20 +289,12 @@ export function DesignEditor(props: DesignEditorProps) {
     return trim && trim.garment === garments[s] ? trim.overlay : null;
   };
 
-  const blueprint = spec.blueprint;
-  const parts = spec.parts;
   useEffect(() => {
     let cancelled = false;
     for (const s of ["front", "back"] as const) {
       const key = pictures[s].garmentKey;
-      const url = key ? props.imageUrls[key] : undefined;
+      const url = key ? imageUrls[key] : undefined;
       if (!url) {
-        // A made-to-measure garment without template pictures yet is drawn from its blueprint.
-        if (blueprint) {
-          void blueprintGarment(blueprint, parts, s).then((canvas) => {
-            if (!cancelled) setGarments((g) => ({ ...g, [s]: canvas }));
-          });
-        }
         continue;
       }
       void composeGarment(url, fillsBySide[s], 900, config.recolor, materialBySide[s])
@@ -328,7 +308,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [fillsBySide, materialBySide, pictures, props.imageUrls, config.recolor, blueprint, parts]);
+  }, [fillsBySide, materialBySide, pictures, imageUrls, config.recolor]);
 
   // ── editing helpers ────────────────────────────────────────────────────────
   function commit(next: DesignSpec | ((current: DesignSpec) => DesignSpec)) {
@@ -703,7 +683,7 @@ export function DesignEditor(props: DesignEditorProps) {
               const drawn = printedRef.current?.garment === front ? printedRef.current.printed : front;
               const maskUrls = config.regions.flatMap((r) => {
                 const key = pictures.front.maskFor(r.id);
-                const url = key ? props.imageUrls[key] : undefined;
+                const url = key ? imageUrls[key] : undefined;
                 return url ? [url] : [];
               });
               return (await import("@/lib/vision/mirror/garment-source")).garmentFromDesign(drawn, maskUrls, readParts);
@@ -813,7 +793,7 @@ export function DesignEditor(props: DesignEditorProps) {
               <StyleTab
                 config={config}
                 spec={spec}
-                imageUrls={props.imageUrls}
+                imageUrls={imageUrls}
                 previewFollows={config.styleVariants.length > 0}
                 onChoose={(group, optionId) => commit((s) => ({ ...s, styleOptions: { ...s.styleOptions, [group]: optionId } }))}
               />

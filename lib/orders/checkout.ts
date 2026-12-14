@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { assertCustomer, type Actor } from "@/lib/auth/policy";
 import { isBlueprintType } from "@/lib/catalog/garment-types";
+import { templateForDesign } from "@/lib/blueprint/template";
 import { checkSavedDesignForOrder, DesignError, loadDesignContext, type OrderableDesign } from "@/lib/design/service";
 import { canAcceptQuote } from "@/lib/quotes/rules";
 import { parseDesignSpec, type DesignSpec } from "@/types/design-spec";
@@ -155,7 +156,7 @@ async function loadCheckoutLines(db: PrismaClient, storage: StorageAdapter, cust
         designId: quote.designId,
         productName: quote.design.product.name,
         spec,
-        template: { config: context.template.config },
+        template: { config: templateForDesign(context.template.config, spec) },
         unitPriceMinor: quote.priceMinor,
         quantity: 1,
       });

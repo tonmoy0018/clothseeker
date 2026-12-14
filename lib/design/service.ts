@@ -3,12 +3,12 @@ import { z } from "zod";
 import { assertCustomer, type Actor } from "@/lib/auth/policy";
 import { blueprintStyleOptions } from "@/lib/blueprint/blueprint";
 import { blueprintIssues } from "@/lib/blueprint/limits";
+import { templateForDesign } from "@/lib/blueprint/template";
 import { compareSizes } from "@/lib/catalog/size-chart";
 import { getCustomizationTemplate, type CustomerTemplate } from "@/lib/catalog/template-loader";
 import type { PrismaClient } from "@/lib/db/client";
 import type { Size } from "@/lib/generated/prisma/enums";
 import { ImageValidationError, processImage } from "@/lib/media/process-image";
-import { renderBlueprintPreview } from "@/lib/renderer/blueprint-preview";
 import { renderPreview, storageAssets } from "@/lib/renderer/render";
 import { findBlueprintProduct } from "@/lib/shop/catalog";
 import type { StorageAdapter } from "@/lib/storage/adapter";
@@ -96,16 +96,21 @@ export async function checkDesign(
   } catch {
     throw new DesignError("INVALID", "This design couldn't be read. Please refresh and try again.");
   }
-  const context = await loadDesignContext(db, storage, spec.productId, { signImages: false, viewerId: customerId });
-  if (!context) {
+  const loaded = await loadDesignContext(db, storage, spec.productId, { signImages: false, viewerId: customerId });
+  if (!loaded) {
     throw new DesignError("NOT_CUSTOMIZABLE", "This dress can't be customized right now.");
   }
+  let context = loaded;
   // Older designs are checked against the current template and re-stamped with its version.
   spec = { ...spec, templateId: context.template.templateId, templateVersion: context.template.version };
   // A blueprint decides the size and style (validate.ts checks it's sewable); the client's copies are only proposals.
   if (spec.blueprint) {
     spec = { ...spec, size: spec.blueprint.size, styleOptions: blueprintStyleOptions(spec.blueprint) };
   }
+  // A blueprint T-shirt has its own pictures, masks and print areas, drawn from its blueprint: everything
+  // after this (validation, price, previews, try-on, print files) uses that template.
+  const config = templateForDesign(context.template.config, spec);
+  context = { ...context, template: { ...context.template, config } };
   const issues = validateDesignAgainstTemplate(spec, context.template.config, {
     productId: context.template.productId,
     templateId: context.template.templateId,
@@ -176,11 +181,7 @@ export async function saveDesign(
     }
   }
 
-  // A made-to-measure garment without template pictures yet is previewed from its blueprint's drawing.
-  const preview =
-    spec.blueprint && !context.template.config.garmentImages.front
-      ? await renderBlueprintPreview(spec.blueprint, spec.parts)
-      : await renderPreview(normalizeForRender(spec, context.template.config), "front", storageAssets(storage));
+  const preview = await renderPreview(normalizeForRender(spec, context.template.config), "front", storageAssets(storage));
   const previewKey = buildObjectKey(BUCKETS.designAssets, { ownerId: actor.id, category: "previews", extension: "png" });
   await storage.put(BUCKETS.designAssets, previewKey, preview, "image/png");
 

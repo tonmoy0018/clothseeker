@@ -1,7 +1,7 @@
-import { chestMidCm, TSHIRT_SIZE_CHART } from "@/lib/catalog/size-chart";
+import { chestMidCm, SIZE_ORDER, TSHIRT_SIZE_CHART } from "@/lib/catalog/size-chart";
 import type { Audience } from "@/lib/catalog/garment-types";
 import type { Size } from "@/lib/generated/prisma/enums";
-import type { TshirtFit, TshirtMeasurements, TshirtSleeves } from "@/types/blueprint";
+import { MEASUREMENT_KEYS, type Blueprint, type MeasurementKey, type TshirtFit, type TshirtMeasurements, type TshirtSleeves } from "@/types/blueprint";
 
 // The six measurements a blueprint starts from: the size chart's (lib/catalog/size-chart.ts) for the
 // customer's cut and size, shaped by the fit. Pure; shared by the form and the server.
@@ -40,4 +40,31 @@ export function measurementsFor(size: Size, fit: TshirtFit, cut: Audience, sleev
     neckCm: roundCm(row.neckCm),
     hemCm: roundCm(chest + shape.hemFromChest),
   };
+}
+
+/** A measurement this close to the size chart's (cm) is never "changed", however small the size steps. */
+const MIN_CHANGE_CM = 1;
+
+/**
+ * The measurements a customer moved further from their size's than one size step (the gap to the
+ * neighbouring sizes on the chart, at least 1 cm): those are cut to measure and priced as extras.
+ */
+export function changedMeasurements(blueprint: Blueprint): MeasurementKey[] {
+  const { size, fit, cut, sleeves, measurements } = blueprint;
+  const chart = measurementsFor(size, fit, cut, sleeves);
+  const index = SIZE_ORDER.indexOf(size);
+  const neighbours = [SIZE_ORDER[index - 1], SIZE_ORDER[index + 1]].flatMap((s) => (s ? [measurementsFor(s, fit, cut, sleeves)] : []));
+  return MEASUREMENT_KEYS.filter((key) => {
+    const step = Math.max(MIN_CHANGE_CM, ...neighbours.map((n) => Math.abs(n[key] - chart[key])));
+    return Math.abs(measurements[key] - chart[key]) > step + 1e-9;
+  });
+}
+
+/**
+ * The body length this T-shirt would have in size M, for the try-on fit, which grades a garment's
+ * size-M length to the chosen size: the customer's own length less the chart's step from M.
+ */
+export function lengthAtSizeMCm(blueprint: Blueprint): number {
+  const { size, fit, cut, sleeves } = blueprint;
+  return roundCm(blueprint.measurements.lengthCm - (measurementsFor(size, fit, cut, sleeves).lengthCm - measurementsFor("M", fit, cut, sleeves).lengthCm));
 }

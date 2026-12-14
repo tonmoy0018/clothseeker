@@ -49,7 +49,9 @@ Customers design T-shirts from a blueprint (fit, style, size and their own measu
 
 - Keep it **Active** with a **live template**, or the "Design your own T-shirt" card disappears.
 - Its template's style options must keep their ids: fit `regular`/`slim`/`oversized`/`cropped`, neckline `crew`/`v-neck`/`scoop`, sleeves `short`/`three-quarter`/`long`, hem `straight`/`curved`. You may change their names and add-on prices; saving refuses any other id.
-- Until garment pictures are added, customers see a drawing of their T-shirt made from their measurements. The order's measurements are in the design's blueprint. A sewing pattern for production is planned for a later part.
+- **No pictures to upload.** Each customer's T-shirt is drawn from their measurements: the garment, its parts (Body, Sleeves, Neckband) and its print areas (Chest, Whole front, Left sleeve, Right sleeve, Back), so they always fit that T-shirt. Rename the areas in the template if you like (matching ids keep your names). Only the body, sleeves and neckband can be recolorable; going live needs one of them and a font.
+- **Prices:** the size's price, the fit and sleeve extras, and **Custom measurement** (under Add-on prices) for each measurement a customer moves more than about a size away from their size's. Orders are instant, like other designs.
+- The order's measurements are in the design's blueprint. A sewing pattern for production is planned for a later part.
 
 ## Notes
 

@@ -1,5 +1,7 @@
 import sharp, { type OverlayOptions, type Sharp } from "sharp";
 
+import { blueprintPictureSvg } from "@/lib/blueprint/picture";
+import { isBlueprintKey, parseBlueprintKey } from "@/lib/blueprint/template";
 import { decorationLayerSvg, decorationSvg, repeatLayout, type DecorationId, type DecorationRepeat } from "@/lib/catalog/decorations";
 import { FINISH_LABEL, finishTextureSvg, type Finish, type FinishId } from "@/lib/catalog/finishes";
 import { patternSvg } from "@/lib/catalog/patterns";
@@ -28,10 +30,32 @@ export class RenderError extends Error {
   override readonly name = "RenderError";
 }
 
-/** Loads render inputs by storage key. Garments/masks come from product-media, uploads from design-assets. */
+/** A blueprint T-shirt's picture or mask (lib/blueprint/template.ts), drawn from the blueprint its key names. */
+async function blueprintPicture(key: string): Promise<Buffer> {
+  const parsed = parseBlueprintKey(key);
+  if (!parsed) {
+    throw new RenderError("A template image is missing");
+  }
+  return png(sharp(Buffer.from(blueprintPictureSvg(parsed.blueprint, parsed.side, parsed.layer))));
+}
+
+/**
+ * Loads render inputs by storage key. Garments/masks come from product-media (or, for a blueprint
+ * T-shirt, are drawn from its blueprint), uploads from design-assets.
+ */
 export function storageAssets(storage: StorageAdapter) {
+  // One render reads the same mask several times (fills, outline, trimming): draw each once.
+  const drawn = new Map<string, Promise<Buffer>>();
   return {
     async product(key: string): Promise<Buffer> {
+      if (isBlueprintKey(key)) {
+        let picture = drawn.get(key);
+        if (!picture) {
+          picture = blueprintPicture(key);
+          drawn.set(key, picture);
+        }
+        return picture;
+      }
       const data = await storage.get(BUCKETS.productMedia, key);
       if (!data) {
         throw new RenderError("A template image is missing");

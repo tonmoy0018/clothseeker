@@ -144,6 +144,11 @@ export const templateConfigSchema = z
       imageMinor: priceMinor,
       patternMinor: priceMinor,
       decorationMinor: priceMinor,
+      /**
+       * Made-to-measure garments (a blueprint T-shirt): the price of each measurement moved more than a
+       * size step from the chosen size's. Optional (no version bump): absent means no charge.
+       */
+      measurementMinor: priceMinor.optional(),
     }),
     /**
      * Price per item (per motif in a border) of each finish besides print, or null when this garment

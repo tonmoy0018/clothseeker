@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signUpFreshCustomer } from "./helpers";
+import { openDesignTab, signUpFreshCustomer } from "./helpers";
 
 // @supabase — needs the local Supabase stack with seed data (the made-to-measure T-shirt).
 
@@ -41,6 +41,12 @@ test.describe("@supabase design your own T-shirt", () => {
     await expect(page).toHaveURL(/\/customize\/[0-9a-f-]{36}\?design=[0-9a-f-]{36}/);
     await expect(page.getByText(/made to your measurements/)).toBeVisible();
     await expect(page.getByTestId("design-canvas").locator("canvas").first()).toBeVisible();
+    // The print areas are drawn for this T-shirt: its sleeves too.
+    await openDesignTab(page, "Personalise");
+    const areas = page.getByRole("group", { name: "Print area" });
+    await areas.getByRole("button", { name: /Left sleeve/ }).click();
+    await expect(areas.getByRole("button", { name: /Left sleeve/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(areas.getByRole("button", { name: /^Back/ })).toBeVisible();
 
     // The saved design reloads with the same blueprint.
     await page.getByRole("link", { name: "Edit blueprint" }).first().click();

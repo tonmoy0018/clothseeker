@@ -25,10 +25,11 @@ export const consentSchema = z.literal("yes", { error: "Please agree to the try-
 
 /**
  * A stable signature of how a design looks, for "your design changed since this try-on".
- * Size isn't part of it: it doesn't change what the preview shows.
+ * Size isn't part of it: it doesn't change what the preview shows. A blueprint T-shirt's measurements
+ * do (they draw it), so its blueprint is; designs without one keep their old signatures.
  */
-export function designSignature(spec: Pick<DesignSpec, "parts" | "styleOptions" | "layers">): string {
-  return `d-${fnv1a(canonicalJson({ parts: spec.parts, styleOptions: spec.styleOptions, layers: spec.layers }))}`;
+export function designSignature(spec: Pick<DesignSpec, "parts" | "styleOptions" | "layers" | "blueprint">): string {
+  return `d-${fnv1a(canonicalJson({ parts: spec.parts, styleOptions: spec.styleOptions, layers: spec.layers, ...(spec.blueprint ? { blueprint: spec.blueprint } : {}) }))}`;
 }
 
 export function productSignature(productId: string, imageKey: string): string {
@@ -36,7 +37,7 @@ export function productSignature(productId: string, imageKey: string): string {
 }
 
 /** True when the design on screen no longer matches what was tried on. Never triggers a rerun by itself. */
-export function isTryOnStale(triedSignature: string, current: Pick<DesignSpec, "parts" | "styleOptions" | "layers">): boolean {
+export function isTryOnStale(triedSignature: string, current: Pick<DesignSpec, "parts" | "styleOptions" | "layers" | "blueprint">): boolean {
   return triedSignature !== designSignature(current);
 }
 

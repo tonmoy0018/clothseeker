@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OFFLINE_MESSAGE, OfflineWatch } from "@/lib/ai/offline";
 import { primaryAudience } from "@/lib/catalog/garment-types";
+import { lengthAtSizeMCm } from "@/lib/blueprint/measurements";
 import { fitReport, garmentLengthCm, type TryOnFit } from "@/lib/fit/fit";
 import { girthsFromPhoto, MEASURE_PROBLEM_TEXT, type PhotoMeasure } from "@/lib/fit/measure";
 import { downscalePhoto } from "@/lib/media/client-resize";
@@ -284,7 +285,7 @@ export function TryOnPanel({
   const fitGarment: FitGarment = {
     type: garment.type,
     sizes: garment.sizes,
-    lengthCm: garmentLengthCm(garment.type, source.kind === "design" ? source.spec.styleOptions : null, garment.productLengthCm),
+    lengthCm: garmentLengthCm(garment.type, source.kind === "design" ? source.spec.styleOptions : null, source.kind === "design" && source.spec.blueprint ? lengthAtSizeMCm(source.spec.blueprint) : garment.productLengthCm),
   };
   const state = photoId ? measures[photoId] : undefined;
   const fitMeasure: FitMeasure = !photoId

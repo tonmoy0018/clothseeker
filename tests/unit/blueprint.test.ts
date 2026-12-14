@@ -1,18 +1,38 @@
 import { createHash } from "node:crypto";
 
+import sharp from "sharp";
+
 import { describe, expect, it } from "vitest";
 
 import { blueprintStyleOptions, startingBlueprint } from "@/lib/blueprint/blueprint";
 import { armholeDepthCm, MIN_SHOULDER_SEAM_CM } from "@/lib/blueprint/geometry";
 import { blueprintIssues, measurementLimits } from "@/lib/blueprint/limits";
-import { measurementsFor } from "@/lib/blueprint/measurements";
+import { changedMeasurements, lengthAtSizeMCm, measurementsFor } from "@/lib/blueprint/measurements";
 import { dimensionLine, tshirtOutline, type Path, type Point } from "@/lib/blueprint/outline";
-import { outlineSvg, pathToSvg } from "@/lib/blueprint/svg";
+import { blueprintPictureSvg, withBlueprintPictureUrls } from "@/lib/blueprint/picture";
+import { pathToSvg } from "@/lib/blueprint/svg";
+import {
+  BLUEPRINT_LAYERS,
+  BLUEPRINT_REGIONS,
+  blueprintAreas,
+  blueprintCode,
+  blueprintKey,
+  blueprintTemplate,
+  parseBlueprintCode,
+  parseBlueprintKey,
+  pictureFrame,
+  templateForDesign,
+  type BlueprintRegion,
+} from "@/lib/blueprint/template";
 import { DEFAULT_TEMPLATE_CONFIG, DEFAULT_TSHIRT_TEMPLATE_CONFIG } from "@/lib/catalog/default-template";
 import { AUDIENCE_IDS } from "@/lib/catalog/garment-types";
 import { SIZE_ORDER } from "@/lib/catalog/size-chart";
 import { validateDesignAgainstTemplate } from "@/lib/design/validate";
-import { renderBlueprintPreview } from "@/lib/renderer/blueprint-preview";
+import { normalizeForRender } from "@/lib/design/normalize";
+import { priceDesign } from "@/lib/design/pricing";
+import { renderPreview, storageAssets } from "@/lib/renderer/render";
+import { MemoryStorageAdapter } from "@/lib/storage/memory";
+import { isSafeObjectKey } from "@/lib/storage/object-key";
 import { blueprintSchema, MEASUREMENT_KEYS, TSHIRT_FITS, TSHIRT_HEMS, TSHIRT_NECKLINES, TSHIRT_SLEEVES, type Blueprint } from "@/types/blueprint";
 import { DESIGN_SPEC_VERSION, parseDesignSpec, type DesignSpec } from "@/types/design-spec";
 import { templateConfigSchema } from "@/types/template";
@@ -20,6 +40,20 @@ import { templateConfigSchema } from "@/types/template";
 const M_REGULAR: Blueprint = startingBlueprint("men", { fit: "regular", neckline: "crew", sleeves: "short", hem: "straight" }, "M");
 
 const withMeasurements = (blueprint: Blueprint, change: Partial<Blueprint["measurements"]>): Blueprint => ({ ...blueprint, measurements: { ...blueprint.measurements, ...change } });
+
+/** A T-shirt design made from this blueprint, with no colours or items. */
+const shirtSpec = (blueprint: Blueprint): DesignSpec => ({
+  version: DESIGN_SPEC_VERSION,
+  productId: "3f2b8a52-6c1e-4b7a-9d0f-1a2b3c4d5e6f",
+  templateId: "4a3b2c1d-1111-4222-8333-444455556666",
+  templateVersion: 1,
+  size: blueprint.size,
+  styleOptions: blueprintStyleOptions(blueprint),
+  parts: {},
+  layers: [],
+  startedFrom: "shop",
+  blueprint,
+});
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -199,24 +233,148 @@ describe("tshirtOutline", () => {
   });
 });
 
-describe("the blueprint preview", () => {
-  it("fills the drawing with the design's colours", () => {
-    const svg = outlineSvg(tshirtOutline(M_REGULAR), "front", { body: "#1b1b1b", sleeves: "#f7f7f4", neckband: "#6e2132" }, 600);
-    expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="600" height="\d+"/);
-    expect(svg).toContain('fill="#1b1b1b"');
-    expect(svg.match(/fill="#f7f7f4"/g)).toHaveLength(2);
-    expect(svg).toContain('stroke="#6e2132"');
-    // Never anything but a colour in an attribute.
-    expect(outlineSvg(tshirtOutline(M_REGULAR), "front", { body: '"/><script>', sleeves: "#f7f7f4", neckband: "#f7f7f4" }, 600)).not.toContain("script");
+describe("blueprint keys", () => {
+  const custom = withMeasurements(M_REGULAR, { chestCm: 112.5, neckCm: 19.3 });
+
+  it("name the blueprint exactly, as safe storage keys", () => {
+    for (const blueprint of [...everyBlueprint(), custom]) {
+      expect(parseBlueprintCode(blueprintCode(blueprint))).toEqual(blueprint);
+      for (const layer of BLUEPRINT_LAYERS) {
+        const key = blueprintKey(blueprint, "back", layer);
+        expect(isSafeObjectKey(key)).toBe(true);
+        expect(parseBlueprintKey(key)).toEqual({ blueprint, side: "back", layer });
+      }
+    }
+    expect(blueprintCode(M_REGULAR)).toBe("tm0000-m-1070-720-460-210-180-1070");
   });
 
-  it("renders the same PNG for the same blueprint and colours", async () => {
-    const parts = { body: { color: "#1f2a44" } };
-    const a = await renderBlueprintPreview(M_REGULAR, parts, 400);
-    const b = await renderBlueprintPreview(M_REGULAR, parts, 400);
+  it("refuse anything that isn't a sewable-shaped blueprint", () => {
+    const good = blueprintKey(M_REGULAR, "front", "garment");
+    expect(parseBlueprintKey(good.replace("front-garment", "front-collar"))).toBeNull();
+    expect(parseBlueprintKey(good.replace("tm0000", "tm9000"))).toBeNull();
+    expect(parseBlueprintKey(good.replace("-1070-720", "-9999-720"))).toBeNull();
+    expect(parseBlueprintKey(good.replace("-m-", "-xxxl-"))).toBeNull();
+    expect(parseBlueprintKey(`prefix/${good}`)).toBeNull();
+  });
+});
+
+describe("blueprintTemplate", () => {
+  const stored = templateConfigSchema.parse(DEFAULT_TSHIRT_TEMPLATE_CONFIG);
+
+  it("is a valid template for every blueprint, with print areas inside the picture at one scale", () => {
+    for (const blueprint of everyBlueprint()) {
+      const config = blueprintTemplate(stored, blueprint);
+      expect(() => templateConfigSchema.parse(config)).not.toThrow();
+      const frame = pictureFrame(tshirtOutline(blueprint));
+      expect(config.placementAreas.map((a) => a.id)).toEqual(["chest", "front", "left-sleeve", "right-sleeve", "back"]);
+      for (const area of config.placementAreas) {
+        // Every area agrees on how many cm the picture spans (to within its 1 mm rounding).
+        expect(Math.abs(area.widthCm / area.rect.w - frame.widthCm)).toBeLessThan(0.06 / area.rect.w + 0.01);
+        expect(Math.abs(area.heightCm / area.rect.h - frame.heightCm)).toBeLessThan(0.06 / area.rect.h + 0.01);
+      }
+    }
+  });
+
+  it("keeps the stored template's colours, prices and area names, and replaces its pictures", () => {
+    const renamed = { ...stored, placementAreas: [{ ...stored.placementAreas[0]!, label: "Chest print" }] };
+    const config = blueprintTemplate(renamed, M_REGULAR);
+    expect(config.allowedColors).toEqual(stored.allowedColors);
+    expect(config.addOns).toEqual(stored.addOns);
+    expect(config.styleOptions).toEqual(stored.styleOptions);
+    expect(config.placementAreas[0]?.label).toBe("Chest print");
+    expect(config.garmentImages.front).toBe(blueprintKey(M_REGULAR, "front", "garment"));
+    expect(config.regions.map((r) => r.masks.back)).toEqual(BLUEPRINT_REGIONS.map((id) => blueprintKey(M_REGULAR, "back", id)));
+    expect(config.recolor).toBe("multiply");
+    expect(templateForDesign(stored, {})).toBe(stored);
+  });
+
+  it("sizes the chest print to the T-shirt: a bigger chest gets a wider one, never past 30 cm", () => {
+    const chest = (b: Blueprint) => blueprintAreas(b).find((a) => a.id === "chest");
+    expect(chest(startingBlueprint("men", { fit: "regular", neckline: "crew", sleeves: "short", hem: "straight" }, "XS"))!.widthCm).toBeLessThan(chest(M_REGULAR)!.widthCm);
+    expect(chest(startingBlueprint("men", { fit: "oversized", neckline: "crew", sleeves: "short", hem: "straight" }, "XXL"))!.widthCm).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("blueprint pictures", () => {
+  const PX = 150;
+  async function maskPixels(blueprint: Blueprint, side: "front" | "back", layer: BlueprintRegion): Promise<Buffer> {
+    return sharp(Buffer.from(blueprintPictureSvg(blueprint, side, layer, PX))).extractChannel(0).raw().toBuffer();
+  }
+
+  it("have masks that line up with the garment without overlapping", async () => {
+    for (const blueprint of [M_REGULAR, startingBlueprint("women", { fit: "oversized", neckline: "v-neck", sleeves: "long", hem: "curved" }, "XL")]) {
+      for (const side of ["front", "back"] as const) {
+        const [body, sleeves, band] = await Promise.all(BLUEPRINT_REGIONS.map((r) => maskPixels(blueprint, side, r)));
+        let overlap = 0;
+        const covered = { body: 0, sleeves: 0, band: 0 };
+        for (let i = 0; i < body!.length; i++) {
+          const b = body![i]!, s = sleeves![i]!, n = band![i]!;
+          if (b > 200) covered.body++;
+          if (s > 200) covered.sleeves++;
+          if (n > 200) covered.band++;
+          // Edges are antialiased; a pixel fully in two regions is an overlap.
+          if ([b, s, n].filter((v) => v > 200).length > 1) overlap++;
+        }
+        expect(overlap).toBe(0);
+        expect(covered.body).toBeGreaterThan(covered.sleeves);
+        expect(covered.sleeves).toBeGreaterThan(0);
+        expect(covered.band).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("are deterministic SVG, and the design screen gets them as data URLs", () => {
+    const svg = blueprintPictureSvg(M_REGULAR, "front", "garment");
+    expect(svg).toBe(blueprintPictureSvg(M_REGULAR, "front", "garment"));
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="1200" height="1560"/);
+    const config = blueprintTemplate(templateConfigSchema.parse(DEFAULT_TSHIRT_TEMPLATE_CONFIG), M_REGULAR);
+    const urls = withBlueprintPictureUrls(config, { "stored/key.png": "https://signed" });
+    expect(urls["stored/key.png"]).toBe("https://signed");
+    expect(urls[config.garmentImages.front!]).toBe(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+    expect(Object.keys(urls)).toHaveLength(1 + 2 + 2 * BLUEPRINT_REGIONS.length);
+  });
+
+  it("render the same preview for the same design, drawn from the blueprint in the key", async () => {
+    const config = blueprintTemplate(templateConfigSchema.parse(DEFAULT_TSHIRT_TEMPLATE_CONFIG), M_REGULAR);
+    const design = { ...shirtSpec(M_REGULAR), parts: { body: { color: "#1f2a44" }, sleeves: { color: "#d9a93f" } } };
+    const assets = storageAssets(new MemoryStorageAdapter());
+    const a = await renderPreview(normalizeForRender(design, config), "front", assets, 300);
+    const b = await renderPreview(normalizeForRender(design, config), "front", storageAssets(new MemoryStorageAdapter()), 300);
     expect(a.equals(b)).toBe(true);
-    expect(a.subarray(1, 4).toString()).toBe("PNG");
-    expect((await renderBlueprintPreview({ ...M_REGULAR, sleeves: "long" }, parts, 400)).equals(a)).toBe(false);
+    const longer = { ...M_REGULAR, sleeves: "long" as const, measurements: { ...M_REGULAR.measurements, sleeveCm: 62 } };
+    const other = await renderPreview(normalizeForRender({ ...design, blueprint: longer }, blueprintTemplate(config, longer)), "front", assets, 300);
+    expect(other.equals(a)).toBe(false);
+    await expect(storageAssets(new MemoryStorageAdapter()).product("blueprint/front-garment/not-a-blueprint.png")).rejects.toThrow("A template image is missing");
+  });
+});
+
+describe("made-to-measure prices", () => {
+  it("counts only measurements moved more than a size step from the size chart", () => {
+    expect(changedMeasurements(M_REGULAR)).toEqual([]);
+    expect(changedMeasurements(withMeasurements(M_REGULAR, { chestCm: M_REGULAR.measurements.chestCm + 3 }))).toEqual([]);
+    expect(changedMeasurements(withMeasurements(M_REGULAR, { chestCm: M_REGULAR.measurements.chestCm + 12, lengthCm: 60 }))).toEqual(["chestCm", "lengthCm"]);
+    // However close the sizes, 1 cm is never a change.
+    expect(changedMeasurements(withMeasurements(M_REGULAR, { neckCm: M_REGULAR.measurements.neckCm + 1 }))).toEqual([]);
+  });
+
+  it("adds the fit and sleeves extras and each custom measurement to the T-shirt's price", () => {
+    const template = templateConfigSchema.parse(DEFAULT_TSHIRT_TEMPLATE_CONFIG);
+    const oversized = startingBlueprint("women", { fit: "oversized", neckline: "crew", sleeves: "long", hem: "straight" }, "L");
+    const blueprint = withMeasurements(oversized, { lengthCm: oversized.measurements.lengthCm + 8, sleeveCm: oversized.measurements.sleeveCm - 6 });
+    const price = priceDesign(shirtSpec(blueprint), blueprintTemplate(template, blueprint), 120_000);
+    expect(price.lines).toEqual([
+      { label: "T-shirt, size L", amountMinor: 120_000 },
+      { label: "Fit: Oversized", amountMinor: 15_000 },
+      { label: "Sleeves: Long", amountMinor: 12_000 },
+      { label: "Custom measurement × 2", amountMinor: 10_000 },
+    ]);
+    expect(priceDesign(shirtSpec(M_REGULAR), blueprintTemplate(template, M_REGULAR), 120_000).totalMinor).toBe(120_000);
+  });
+
+  it("gives the try-on the size-M length of a customer's length", () => {
+    expect(lengthAtSizeMCm(M_REGULAR)).toBe(M_REGULAR.measurements.lengthCm);
+    const large = startingBlueprint("men", { fit: "regular", neckline: "crew", sleeves: "short", hem: "straight" }, "L");
+    expect(lengthAtSizeMCm(withMeasurements(large, { lengthCm: large.measurements.lengthCm + 5 }))).toBe(M_REGULAR.measurements.lengthCm + 5);
   });
 });
 

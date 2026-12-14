@@ -161,6 +161,8 @@ export const DEFAULT_TSHIRT_TEMPLATE_CONFIG: TemplateConfig = {
   ...DEFAULT_SHIRT_TEMPLATE_CONFIG,
   garmentType: "tshirt",
   materials: defaultMaterials("tshirt"),
+  // Each measurement cut away from the size chart costs a little extra (lib/blueprint/measurements.ts).
+  addOns: { ...DEFAULT_SHIRT_TEMPLATE_CONFIG.addOns, measurementMinor: 5_000 },
   regions: [
     { id: "body", label: "Body", recolorable: true, masks: {} },
     { id: "sleeves", label: "Sleeves", recolorable: true, masks: {} },

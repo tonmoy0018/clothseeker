@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { GARMENT_TYPES, type GarmentType } from "@/lib/catalog/garment-types";
 import { garmentPicture } from "@/lib/design/garment-variant";
+import { lengthAtSizeMCm } from "@/lib/blueprint/measurements";
 import { garmentLengthCm, gradedLength, hemPlace, widthFactor } from "@/lib/fit/fit";
 import { cutOutGarment } from "@/lib/garment-photo/align";
 import { SegmentationError } from "@/lib/garment-photo/segment";
@@ -67,7 +68,8 @@ export async function garmentImage(
       return option ? [stylePhrase(group, option.label)] : [];
     });
     const description = garmentDescription({ name: checked.context.template.productName, noun: GARMENT_TYPES[config.garmentType].noun, colour, styles });
-    const lengthCm = garmentLengthCm(config.garmentType, checked.spec.styleOptions, null);
+    // A blueprint T-shirt is as long as the customer made it.
+    const lengthCm = garmentLengthCm(config.garmentType, checked.spec.styleOptions, checked.spec.blueprint ? lengthAtSizeMCm(checked.spec.blueprint) : null);
     return { image: await prepareGarment(flat), cutout: flat, type: config.garmentType, description, lengthCm };
   }
   const imageKey = await productTryOnImageKey(db, source.productId);
