@@ -11,6 +11,7 @@ dated log of the steps in it. The names are agreed by the team;
 
 **Log**
 - 2026-12-14 — Live worker started; waiting AI requests finished; launch agent installed on Tonmoy's Mac.
+- 2026-12-15 — Vercel build fixed: it failed when Vercel reused its package cache and skipped generating the database client; the build now generates it every time.
 
 ### Fabric choice, password reset and a better local AI planner — 2026-12-07 to 2026-12-08 — Md Shihab Uddin
 

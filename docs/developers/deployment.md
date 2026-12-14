@@ -32,7 +32,7 @@ The Vercel project has the app's variables (everything above except `SUPABASE_DB
 
 ## Updating the live site
 
-- **Code:** merge to `main`; Vercel builds and deploys it (once GitHub is connected, see below; until then `npx --yes vercel@65.15.0 deploy --prod --scope cloth-seekers` from the Mac). The build downloads the on-device vision models (`prebuild`, about 99 MB, checked by SHA-256).
+- **Code:** merge to `main`; Vercel builds and deploys it (once GitHub is connected, see below; until then `npx --yes vercel@65.15.0 deploy --prod --scope cloth-seekers` from the Mac). The build first generates the Prisma client (`prebuild`: Vercel may restore its package cache and skip `postinstall`, and `lib/generated/` is not in git), then downloads the on-device vision models (about 99 MB, checked by SHA-256).
 - **Database changes:** apply the migration **before** merging the code that needs it: `pnpm hosted prisma migrate deploy`. Migrations only add, so the running site keeps working in between.
 - **Sign-in settings and buckets** (`supabase/config.toml`): `pnpm exec supabase config diff --project-ref nstrxbvjwdziizufznps`, then `config push` with the same ref. New buckets: `pnpm exec supabase seed buckets --linked` (after `supabase link --project-ref …`). The `[remotes.production]` block keeps the live site address, Supabase's email spacing and the free plan's pool sizes.
 - **Catalogue:** the team edits it in `/admin` on the live site. `pnpm hosted tsx prisma/seed.ts --allow-remote` re-runs the (idempotent) seed: it restores the demo dresses' stock and never overwrites photos the team uploaded.

@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "tsx scripts/fetch-vision-assets.ts",
     "dev": "next dev",
-    "prebuild": "tsx scripts/fetch-vision-assets.ts",
+    "prebuild": "prisma generate && tsx scripts/fetch-vision-assets.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
