@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AUDIENCE_IDS, garmentTypesFor, type Audience, type GarmentType } from "@/lib/catalog/garment-types";
+import { AUDIENCE_IDS, BLUEPRINT_TYPES, listedGarmentTypesFor, type Audience, type GarmentType } from "@/lib/catalog/garment-types";
 import { compareSizes, SIZE_ORDER } from "@/lib/catalog/size-chart";
 import type { PrismaClient } from "@/lib/db/client";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -97,7 +97,8 @@ export async function listProducts(db: PrismaClient, filters: ProductFilters, li
   const products = await db.product.findMany({
     where: {
       status: "ACTIVE",
-      ...(filters.for ? { garmentType: { in: garmentTypesFor(filters.for) } } : {}),
+      // Made-to-measure garments (blueprint T-shirts) have their own entry instead of a product card.
+      garmentType: filters.for ? { in: listedGarmentTypesFor(filters.for) } : { notIn: [...BLUEPRINT_TYPES] },
       ...(filters.category ? { category: { slug: filters.category } } : {}),
       variants: { some: matching },
     },
@@ -143,7 +144,7 @@ export type FilterOptions = {
 
 /** Filter choices for the shop, limited to one section when `audience` is given. */
 export async function getFilterOptions(db: PrismaClient, audience?: Audience): Promise<FilterOptions> {
-  const section = audience ? { garmentType: { in: garmentTypesFor(audience) } } : {};
+  const section = { garmentType: audience ? { in: listedGarmentTypesFor(audience) } : { notIn: [...BLUEPRINT_TYPES] } };
   const [categories, variants] = await Promise.all([
     db.category.findMany({
       where: { products: { some: { status: "ACTIVE", ...section } } },
@@ -229,4 +230,17 @@ export async function getProductBySlug(db: PrismaClient, slug: string): Promise<
       }))
       .sort((a, b) => compareSizes(a.size, b.size) || a.colorName.localeCompare(b.colorName)),
   };
+}
+
+/**
+ * The product designs of a made-to-measure garment type are made on: its first live product with a live
+ * template (the seed makes one), or null when it isn't offered.
+ */
+export async function findBlueprintProduct(db: PrismaClient, type: GarmentType = "tshirt"): Promise<string | null> {
+  const product = await db.product.findFirst({
+    where: { garmentType: type, status: "ACTIVE", template: { isActive: true } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  return product?.id ?? null;
 }

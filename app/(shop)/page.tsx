@@ -8,6 +8,7 @@ import { AUDIENCE_IDS, AUDIENCES } from "@/lib/catalog/garment-types";
 import { signCatalogImages } from "@/lib/catalog/images";
 import { getPrisma } from "@/lib/db";
 import { getFilterOptions, listProducts } from "@/lib/shop/catalog";
+import { interleave } from "@/lib/shop/mix";
 
 const STEPS = [
   { icon: Palette, title: "Choose or design", text: "Buy a piece as it is, or change its colours, patterns and details by hand." },
@@ -18,7 +19,9 @@ const STEPS = [
 
 export default async function HomePage() {
   const db = getPrisma();
-  const [products, options] = await Promise.all([listProducts(db, {}, 24), getFilterOptions(db)]);
+  // Each section loaded on its own and taken in turn, so women's and men's pieces both show.
+  const [bySection, options] = await Promise.all([Promise.all(AUDIENCE_IDS.map((audience) => listProducts(db, { for: audience }, 24))), getFilterOptions(db)]);
+  const products = [...new Map(interleave(bySection).map((p) => [p.id, p])).values()];
   const covers = await signCatalogImages(products.map((p) => p.coverKey));
   const cover = (key: string | null) => (key ? covers.get(key) : undefined);
   const featured = products.slice(0, 8);

@@ -1,6 +1,9 @@
 import sharp from "sharp";
 
-import { STYLE_GROUP_IDS, STYLE_GROUP_LABEL } from "@/lib/catalog/garment-types";
+import { MEASUREMENT_INFO } from "@/lib/blueprint/limits";
+import { AREA_PIECE, type PieceId } from "@/lib/blueprint/pattern";
+import { templateForDesign } from "@/lib/blueprint/template";
+import { AUDIENCES, STYLE_GROUP_IDS, STYLE_GROUP_LABEL } from "@/lib/catalog/garment-types";
 import { borderMotifSize, DECORATIONS, type DecorationId, type DecorationRepeat } from "@/lib/catalog/decorations";
 import { FINISH_LABEL } from "@/lib/catalog/finishes";
 import { printDpi, PRINTABLE_DPI } from "@/lib/cutouts/rules";
@@ -12,6 +15,7 @@ import type { PrismaClient } from "@/lib/db/client";
 import type { StorageAdapter } from "@/lib/storage/adapter";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { isSafeObjectKey } from "@/lib/storage/object-key";
+import { MEASUREMENT_KEYS, type Blueprint } from "@/types/blueprint";
 import { designSpecSchema, type PartPrint } from "@/types/design-spec";
 import { parseTemplateConfig, styleOptionsFor, templateStyleGroups, type TemplateConfig } from "@/types/template";
 
@@ -53,6 +57,7 @@ export async function specSheetData(
     parts: [],
     styleOptions: [],
     layers: [],
+    blueprint: null,
     printFiles: item.printFiles,
     previewPng: item.previewKey ? await storage.get(BUCKETS.designAssets, item.previewKey) : null,
     referencePng: null,
@@ -81,6 +86,9 @@ export async function specSheetData(
   } catch {
     template = null;
   }
+  // A blueprint T-shirt's areas are drawn from its blueprint (the stored template only names them).
+  const blueprint = spec.data.blueprint;
+  if (template && blueprint) template = templateForDesign(template, { blueprint });
 
   const fabric = spec.data.material ?? template?.materials.default;
   const regionLabel = (id: string) => template?.regions.find((r) => r.id === id)?.label ?? id;
@@ -89,6 +97,9 @@ export async function specSheetData(
 
   return {
     ...base,
+    blueprint: blueprint ? blueprintRows(blueprint) : null,
+    // A blueprint T-shirt's print files say which pattern piece they go on.
+    printFiles: blueprint ? item.printFiles.map((f) => ({ ...f, label: `${pieceOfFile(f.areaId)}${f.label}` })) : item.printFiles,
     parts: Object.entries(spec.data.parts).map(([regionId, part]) => ({
       region: regionLabel(regionId),
       color: colourName(part.color, template),
@@ -120,6 +131,23 @@ export async function specSheetData(
     })),
   };
 }
+
+/** The blueprint as spec-sheet rows: style, then each measurement. */
+export function blueprintRows(blueprint: Blueprint): { label: string; value: string }[] {
+  return [
+    { label: "Cut and fit", value: `${AUDIENCES[blueprint.cut].label}'s, ${blueprint.fit}` },
+    { label: "Style", value: `${blueprint.neckline} neck, ${blueprint.sleeves} sleeves, ${blueprint.hem} hem` },
+    ...MEASUREMENT_KEYS.map((key) => ({ label: MEASUREMENT_INFO[key].label, value: `${blueprint.measurements[key]} cm` })),
+  ];
+}
+
+/** "Left sleeve piece: " for a print file of a blueprint T-shirt's area (its finish files too), else "". */
+function pieceOfFile(areaId: string): string {
+  const piece = Object.entries(AREA_PIECE).find(([area]) => areaId === area || areaId === `${area}-embroidery` || areaId === `${area}-sequins`)?.[1];
+  return piece ? `${PIECE_LABEL[piece]} piece: ` : "";
+}
+
+const PIECE_LABEL: Record<PieceId, string> = { front: "Front", back: "Back", "left-sleeve": "Left sleeve", "right-sleeve": "Right sleeve", neckband: "Neckband" };
 
 /**
  * An image layer for production: the customer's image, or a decoration cut out of one of our dresses

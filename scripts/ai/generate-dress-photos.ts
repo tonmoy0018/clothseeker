@@ -6,7 +6,7 @@ import { loadEnvConfig } from "@next/env";
 import sharp from "sharp";
 import { z } from "zod";
 
-import { GARMENT_TYPES, type GarmentType } from "@/lib/catalog/garment-types";
+import { BLUEPRINT_TYPES, GARMENT_TYPES, primaryAudience, type GarmentType } from "@/lib/catalog/garment-types";
 import { createPrismaClient } from "@/lib/db/client";
 import { photoColour, SEED_PRODUCTS } from "@/prisma/seed-data";
 
@@ -25,7 +25,7 @@ const MODEL = "@cf/black-forest-labs/flux-1-schnell";
 function prompt(name: string, description: string, color: string, type: GarmentType): string {
   const info = GARMENT_TYPES[type];
   return [
-    `Professional e-commerce catalog photo of a ${info.audience === "men" ? "men's" : "women's"} ${name.toLowerCase()} in ${color.toLowerCase()} colour.`,
+    `Professional e-commerce catalog photo of a ${primaryAudience(type) === "men" ? "men's" : "women's"} ${name.toLowerCase()} in ${color.toLowerCase()} colour.`,
     description,
     `One single ${info.noun} only, shown on an invisible ghost mannequin, full-length front view, centred, the whole ${info.noun} visible,`,
     "plain light grey seamless studio background, soft even lighting, realistic fabric texture.",
@@ -41,7 +41,8 @@ async function main() {
   const db = createPrismaClient(env.DATABASE_URL);
   try {
     const products = await db.product.findMany({
-      where: { status: "ACTIVE" },
+      // Made-to-measure garments are drawn from their blueprint and have no catalogue photo.
+      where: { status: "ACTIVE", garmentType: { notIn: [...BLUEPRINT_TYPES] } },
       orderBy: { slug: "asc" },
       select: { slug: true, name: true, description: true, garmentType: true, variants: { orderBy: { colorName: "asc" }, select: { colorName: true }, take: 1 } },
     });

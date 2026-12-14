@@ -1,5 +1,3 @@
-import { inflateSync } from "node:zlib";
-
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
@@ -10,30 +8,11 @@ import { buildSpecSheet, type SpecSheetData } from "@/lib/production/pdf/spec-sh
 import { pdfSafe } from "@/lib/production/pdf/text";
 import { qcPhotosComplete } from "@/lib/production/production";
 import { orderFullyEnded } from "@/lib/production/refunds";
+
+import { pdfText } from "../fixtures/pdf-text";
 import { generateTrackingNumber } from "@/lib/production/shipping";
 
 /** All text drawn on a pdf-lib PDF (decompresses content streams, decodes hex strings). */
-function pdfText(bytes: Uint8Array): string {
-  const raw = Buffer.from(bytes);
-  const out: string[] = [];
-  let index = 0;
-  while ((index = raw.indexOf("stream", index)) !== -1) {
-    const start = raw[index + 6] === 0x0d ? index + 8 : index + 7;
-    const end = raw.indexOf("endstream", start);
-    if (end === -1) break;
-    try {
-      const content = inflateSync(raw.subarray(start, end)).toString("latin1");
-      for (const match of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
-        out.push(Buffer.from(match[1] ?? "", "hex").toString("latin1"));
-      }
-    } catch {
-      // not a Flate stream (images etc.)
-    }
-    index = end;
-  }
-  return out.join("\n");
-}
-
 describe("pdfSafe", () => {
   it("maps symbols the standard fonts can't draw", () => {
     expect(pdfSafe("৳3,450 — “Mia’s” dress × 2…")).toBe(`BDT 3,450 - "Mia's" dress x 2...`);
@@ -100,6 +79,7 @@ describe("spec sheet and label PDFs", () => {
     styleOptions: [{ group: "Neckline", option: "Square" }],
     layers: [{ area: "Front chest", description: 'Text "Ava 2026" - Dancing Script, White (#f5f5f0)' }],
     printFiles: [{ areaId: "front-chest", label: "Front chest", key: "x/orders/abcdef12.png", widthPx: 2362, heightPx: 1772, widthCm: 20, heightCm: 15 }],
+    blueprint: null,
     referencePng: null,
     customerNote: "Please make the hem 2 cm shorter — thank you!",
       tailoringNotes: "Customer: Take in the waist 2 cm\nQuoted by ClothSeeker: Includes hand-finished hem",
@@ -111,6 +91,13 @@ describe("spec sheet and label PDFs", () => {
     for (const expected of ["CS-20261009-ABCDE", "Linen Wrap Dress", "Square", "Emerald (#1f6f50)", "Polka dots", "Front chest", "2362 x 1772 px", "20 x 15 cm", 'Text "Ava 2026"', "hem 2 cm shorter - thank you!"]) {
       expect(text).toContain(expected);
     }
+  });
+
+  it("lists a made-to-measure garment's blueprint", async () => {
+    const text = pdfText(await buildSpecSheet({ ...base, previewPng: null, blueprint: [{ label: "Chest", value: "107.5 cm" }, { label: "Style", value: "v-neck neck, long sleeves, curved hem" }] }));
+    expect(text).toContain("Made to measure (see the sewing pattern)");
+    expect(text).toContain("107.5 cm");
+    expect(text).toContain("v-neck neck, long sleeves, curved hem");
   });
 
   it("never contains customer contact details", async () => {

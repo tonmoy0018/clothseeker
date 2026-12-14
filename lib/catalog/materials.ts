@@ -56,6 +56,7 @@ const OFFERED: Record<GarmentType, readonly MaterialId[]> = {
   dress: ["cotton", "linen", "muslin", "silk", "satin", "georgette", "chiffon"],
   shirt: ["cotton", "linen", "silk", "wool"],
   panjabi: ["cotton", "linen", "khadi", "muslin", "silk", "wool"],
+  tshirt: ["cotton", "linen", "wool"],
 };
 
 export type MaterialOptions = { default: MaterialId; options: { id: MaterialId; addOnPriceMinor: number }[] };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { activationProblems } from "@/lib/admin/templates";
 import { DECORATION_IDS } from "@/lib/catalog/decorations";
-import { DEFAULT_PANJABI_TEMPLATE_CONFIG, DEFAULT_TEMPLATE_CONFIG } from "@/lib/catalog/default-template";
+import { DEFAULT_PANJABI_TEMPLATE_CONFIG, DEFAULT_TEMPLATE_CONFIG, DEFAULT_TSHIRT_TEMPLATE_CONFIG } from "@/lib/catalog/default-template";
 import { parseTemplateConfig, TemplateConfigError, templateConfigSchema, templateImageKeys } from "@/types/template";
 
 const KEY = "3f2b8a52-6c1e-4b7a-9d0f-1a2b3c4d5e6f/template/11111111-2222-4333-8444-555555555555.webp";
@@ -135,6 +135,14 @@ describe("template config", () => {
     expect(activationProblems(withImages).join(" ")).toContain("Upload a mask for: Bodice, Sleeves, Skirt, Collar.");
     const masked = { ...withImages, regions: withImages.regions.map((r) => ({ ...r, masks: { front: KEY } })) };
     expect(activationProblems(masked)).toEqual([]);
+  });
+
+  it("lets a made-to-measure T-shirt go live without uploaded pictures, with only its drawn parts recolorable", () => {
+    expect(activationProblems(DEFAULT_TSHIRT_TEMPLATE_CONFIG)).toEqual([]);
+    const withCollar = { ...DEFAULT_TSHIRT_TEMPLATE_CONFIG, regions: [...DEFAULT_TSHIRT_TEMPLATE_CONFIG.regions, { id: "pocket", label: "Pocket", recolorable: true, masks: {} }] };
+    expect(activationProblems(withCollar)).toEqual(["Only the body, sleeves and neckband are drawn on a made-to-measure garment: remove Pocket."]);
+    const nothing = { ...DEFAULT_TSHIRT_TEMPLATE_CONFIG, regions: DEFAULT_TSHIRT_TEMPLATE_CONFIG.regions.map((r) => ({ ...r, recolorable: false })), allowedFonts: [] };
+    expect(activationProblems(nothing)).toEqual(["Make the body, sleeves or neckband recolorable.", "Allow at least one font for text in the placement areas."]);
   });
 
   it("rejects placement rectangles outside the garment image", () => {

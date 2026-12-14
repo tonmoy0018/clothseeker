@@ -20,7 +20,7 @@ export type GarmentWords = {
   details?: string | null;
 };
 
-const GROUP_WORD: Record<StyleGroup, string> = { neckline: "neckline", collar: "collar", sleeveLength: "sleeves", dressLength: "length", length: "length", fit: "fit" };
+const GROUP_WORD: Record<StyleGroup, string> = { neckline: "neckline", collar: "collar", sleeveLength: "sleeves", dressLength: "length", length: "length", fit: "fit", hem: "hem" };
 
 /** A style choice as words: ("sleeveLength", "Short") → "short sleeves"; ("sleeveLength", "Sleeveless") → "sleeveless". */
 export function stylePhrase(group: StyleGroup, label: string): string {

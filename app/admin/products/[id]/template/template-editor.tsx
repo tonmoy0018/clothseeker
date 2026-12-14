@@ -14,7 +14,7 @@ import { uniqueSlug } from "@/lib/text/slug";
 import { cn } from "@/lib/utils";
 import { DEFAULT_FINISH_PRICES, FINISH_IDS, FINISH_LABEL } from "@/lib/catalog/finishes";
 import { DEFAULT_MATERIAL_PRICES, MATERIAL_IDS, MATERIALS } from "@/lib/catalog/materials";
-import { GARMENT_TYPES, STYLE_GROUP_IDS, STYLE_GROUP_LABEL, type StyleGroup } from "@/lib/catalog/garment-types";
+import { GARMENT_TYPES, isBlueprintType, STYLE_GROUP_IDS, STYLE_GROUP_LABEL, type StyleGroup } from "@/lib/catalog/garment-types";
 import { styleOptionsFor, templateStyleGroups, type StyleOption, type TemplateConfig } from "@/types/template";
 
 import { saveTemplateAction, setTemplateStateAction, uploadTemplateImageAction } from "./actions";
@@ -26,7 +26,9 @@ const ADD_ON_LABEL: Record<keyof TemplateConfig["addOns"], string> = {
   imageMinor: "Image / logo layer",
   patternMinor: "Pattern on a part",
   decorationMinor: "Decoration",
+  measurementMinor: "Custom measurement",
 };
+const ADD_ON_KEYS = ["textMinor", "imageMinor", "patternMinor", "decorationMinor", "measurementMinor"] as const satisfies readonly (keyof TemplateConfig["addOns"])[];
 
 const toTaka = (minor: number) => minor / MINOR_PER_MAJOR;
 const toMinor = (taka: string) => {
@@ -472,10 +474,17 @@ export function TemplateEditor(props: TemplateEditorProps) {
         </Section>
       </div>
 
-      <Section title="Add-on prices" description="Charged once per layer or patterned part, on top of the garment and style-option prices.">
+      <Section
+        title="Add-on prices"
+        description={
+          isBlueprintType(config.garmentType)
+            ? "Charged once per layer or patterned part, and once per measurement a customer moves more than a size away from their size's, on top of the garment and style-option prices."
+            : "Charged once per layer or patterned part, on top of the garment and style-option prices."
+        }
+      >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {(Object.keys(ADD_ON_LABEL) as (keyof TemplateConfig["addOns"])[]).map((key) => (
-            <LabeledNumber key={key} label={`${ADD_ON_LABEL[key]} (৳)`} value={toTaka(config.addOns[key])} step={50} onChange={(v) => update((c) => ({ ...c, addOns: { ...c.addOns, [key]: toMinor(String(v)) } }))} />
+          {ADD_ON_KEYS.filter((key) => key !== "measurementMinor" || isBlueprintType(config.garmentType)).map((key) => (
+            <LabeledNumber key={key} label={`${ADD_ON_LABEL[key]} (৳)`} value={toTaka(config.addOns[key] ?? 0)} step={50} onChange={(v) => update((c) => ({ ...c, addOns: { ...c.addOns, [key]: toMinor(String(v)) } }))} />
           ))}
         </div>
       </Section>

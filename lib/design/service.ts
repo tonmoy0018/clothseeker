@@ -1,16 +1,21 @@
 import { z } from "zod";
 
 import { assertCustomer, type Actor } from "@/lib/auth/policy";
+import { blueprintStyleOptions } from "@/lib/blueprint/blueprint";
+import { blueprintIssues } from "@/lib/blueprint/limits";
+import { templateForDesign } from "@/lib/blueprint/template";
 import { compareSizes } from "@/lib/catalog/size-chart";
 import { getCustomizationTemplate, type CustomerTemplate } from "@/lib/catalog/template-loader";
 import type { PrismaClient } from "@/lib/db/client";
 import type { Size } from "@/lib/generated/prisma/enums";
 import { ImageValidationError, processImage } from "@/lib/media/process-image";
 import { renderPreview, storageAssets } from "@/lib/renderer/render";
+import { findBlueprintProduct } from "@/lib/shop/catalog";
 import type { StorageAdapter } from "@/lib/storage/adapter";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { buildObjectKey, isSafeObjectKey } from "@/lib/storage/object-key";
-import { parseDesignSpec, type DesignSpec } from "@/types/design-spec";
+import { blueprintSchema, type Blueprint } from "@/types/blueprint";
+import { DESIGN_SPEC_VERSION, parseDesignSpec, type DesignSpec } from "@/types/design-spec";
 
 import { normalizeForRender } from "./normalize";
 import { basePriceForSize, priceDesign, type DesignPrice } from "./pricing";
@@ -91,12 +96,21 @@ export async function checkDesign(
   } catch {
     throw new DesignError("INVALID", "This design couldn't be read. Please refresh and try again.");
   }
-  const context = await loadDesignContext(db, storage, spec.productId, { signImages: false, viewerId: customerId });
-  if (!context) {
+  const loaded = await loadDesignContext(db, storage, spec.productId, { signImages: false, viewerId: customerId });
+  if (!loaded) {
     throw new DesignError("NOT_CUSTOMIZABLE", "This dress can't be customized right now.");
   }
+  let context = loaded;
   // Older designs are checked against the current template and re-stamped with its version.
   spec = { ...spec, templateId: context.template.templateId, templateVersion: context.template.version };
+  // A blueprint decides the size and style (validate.ts checks it's sewable); the client's copies are only proposals.
+  if (spec.blueprint) {
+    spec = { ...spec, size: spec.blueprint.size, styleOptions: blueprintStyleOptions(spec.blueprint) };
+  }
+  // A blueprint T-shirt has its own pictures, masks and print areas, drawn from its blueprint: everything
+  // after this (validation, price, previews, try-on, print files) uses that template.
+  const config = templateForDesign(context.template.config, spec);
+  context = { ...context, template: { ...context.template, config } };
   const issues = validateDesignAgainstTemplate(spec, context.template.config, {
     productId: context.template.productId,
     templateId: context.template.templateId,
@@ -193,6 +207,64 @@ export async function saveDesign(
     await storage.remove(BUCKETS.designAssets, [previewKey]).catch(() => undefined);
     throw error;
   }
+}
+
+const savedBlueprintSchema = z.object({ designId: z.uuid().optional(), blueprint: blueprintSchema });
+
+/**
+ * Saves a made-to-measure T-shirt from its blueprint form: a new design, or the customer's own blueprint
+ * design with its blueprint replaced (its colours and items are kept). The spec is built here from the
+ * checked blueprint; nothing else from the form is used. Then saved like any design (saveDesign).
+ */
+export async function saveBlueprintDesign(
+  db: PrismaClient,
+  storage: StorageAdapter,
+  actor: Actor,
+  input: { designId?: unknown; blueprint: unknown },
+): Promise<SavedDesign & { productId: string }> {
+  assertCustomer(actor);
+  const parsed = savedBlueprintSchema.safeParse({ designId: input.designId === "" || input.designId === null ? undefined : input.designId, blueprint: input.blueprint });
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
+    throw new DesignError("INVALID", "Please check your choices and measurements.", issues);
+  }
+  const blueprint: Blueprint = parsed.data.blueprint;
+  const problems = blueprintIssues(blueprint);
+  if (problems.length > 0) {
+    const issues = problems.map((issue) => ({ path: `blueprint.measurements.${issue.field}`, message: issue.message }));
+    throw new DesignError("INVALID", problems[0]?.message ?? "Please check your measurements.", issues);
+  }
+
+  const productId = await findBlueprintProduct(db);
+  const context = productId ? await loadDesignContext(db, storage, productId, { signImages: false, viewerId: actor.id }) : null;
+  if (!productId || !context) {
+    throw new DesignError("NOT_CUSTOMIZABLE", "Made-to-measure T-shirts aren't available right now.");
+  }
+
+  let base: DesignSpec | null = null;
+  if (parsed.data.designId) {
+    const design = await db.design.findFirst({ where: { id: parsed.data.designId, customerId: actor.id, productId }, select: { spec: true } });
+    if (!design) {
+      throw new DesignError("NOT_FOUND", "That design doesn't exist or isn't yours.");
+    }
+    try {
+      base = parseDesignSpec(design.spec);
+    } catch {
+      base = null;
+    }
+  }
+  const spec: DesignSpec = {
+    ...(base ?? { parts: {}, layers: [], startedFrom: "shop" as const }),
+    version: DESIGN_SPEC_VERSION,
+    productId,
+    templateId: context.template.templateId,
+    templateVersion: context.template.version,
+    size: blueprint.size,
+    styleOptions: blueprintStyleOptions(blueprint),
+    blueprint,
+  };
+  const saved = await saveDesign(db, storage, actor, { designId: parsed.data.designId, spec });
+  return { ...saved, productId };
 }
 
 /** Puts a saved design in the cart once (re-validated and re-priced). */

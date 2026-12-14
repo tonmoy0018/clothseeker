@@ -12,9 +12,23 @@ The customer's configurator, laid out like a tailoring site: a large live previe
 | Decoration controls | `decoration-controls.tsx` | For a selected decoration: second colour (shapes with a detail), Filled/Outline with thickness, Mirror, and "Repeat as a border" with how many (2–24), spacing and curve. Selected images (uploads and cut-outs) get Mirror and the same border controls (`ImageControls`). Every selected item shows a **Finish** choice (Print / Embroidery / Sequins, with prices) when it has more than one finish allowed (`FinishChoice` in `personalise-tab.tsx`). Changing them resizes the box with `borderBox` (keeps the centre and motif size, grows taller for a curve, stays inside the area, and within the middle 60% of areas trimmed to the fabric). |
 | Cut-out dialog | `cutout-dialog.tsx`, `cutout-actions.ts` | "From another dress": the customer's earlier cut-outs, then a live ClothSeeker dress, a box dragged on its photo, "Remove fabric" (strength), **Cut out**, up to 4 colour swaps from this design's colours ("Apply colours" cuts again), and **Use on my design** (an image layer, priced as a decoration). Signed-out visitors are sent to sign in. See [design-spec.md](design-spec.md#decorations-taken-from-other-dresses). |
 | Personalise tab | `personalise-tab.tsx` | Print area (on the demo items: the whole front, each part or the whole back, trimmed to the fabric), text, decorations, decorations from another dress and the customer's own image (new items start at a sensible size and in the allowed colour that contrasts most with the fabric), plus the controls for the item selected on the canvas (picking an item on the canvas opens this tab). |
+| Made-to-measure garments | `blueprint-summary.tsx` | A design with a `blueprint` (the T-shirt) shows its style and measurements read-only in the Style tab, and "Size M, made to your measurements" instead of the size buttons, each with an **Edit blueprint** link back to the form (`/design/tshirt?design=…`; unsaved changes on the design screen are not carried over). The preview, masks and print areas come from the blueprint's own template (`templateForDesign`, its pictures as SVG data URLs from `withBlueprintPictureUrls`), so colours, patterns, fabrics, text, decorations, finishes and try-on work as on any garment; the print areas include each sleeve. Opening the T-shirt's design screen without a saved blueprint design redirects to the form. |
 | AI ideas tab | `ai-box.tsx` | The AI design box ([ai-pipelines.md](ai-pipelines.md)). Its example ideas suit the garment type, and "Like option 2 but darker" appears once there are ideas to refine. A design started from a description opens on this tab. |
 | Shared pieces | `editor-ui.tsx` | Tiles, accordion rows, swatches, rail buttons, side thumbnails. |
 
 Prices and validation on this screen are previews: the server recomputes both on save, cart and checkout ([design-spec.md](design-spec.md)). A pattern costs its add-on once per part, so a patterned whole dress counts each region.
 
 Browser tests reach the tabs through `openDesignTab()` and fabrics through `chooseFabric()` in `tests/e2e/helpers.ts`.
+
+## Blueprint form (`/design/tshirt`)
+
+"Design your own T-shirt" (an entry card on the Men's and Women's sections, `?for=men|women`) opens a four-step form: `app/(shop)/design/tshirt/page.tsx` (sign-in required; `?design=` loads the customer's own saved design) and `blueprint-form.tsx`.
+
+1. **Fit:** men's or women's cut, then picture tiles for regular, slim, oversized and cropped, each drawn from its own outline.
+2. **Style:** neckline, sleeves and hem as pills with the design screen's line icons.
+3. **Size and measurements:** XS–XXL, then a slider and a typed value (one decimal) for each of the six measurements, within `measurementLimits`. Changing size, fit or cut refills every measurement from the size chart (with a note); changing sleeves refills only the sleeve length. Problems from `blueprintIssues` show under the measurement they concern.
+4. **Check:** the labelled technical drawing (front and back, measurements in cm) and a summary. **Continue to design** saves (`saveBlueprintAction` → `saveBlueprintDesign`) and opens the design screen; **Save blueprint** saves and stays.
+
+Once ordered, the team gets a sewing pattern cut from the same outline (`lib/blueprint/pattern.ts`, [production.md](production.md#documents)); nothing on the design screen changes for it.
+
+The live drawing (`components/shop/tshirt-drawing.tsx`) comes first on phones and stays beside the form on wide screens.

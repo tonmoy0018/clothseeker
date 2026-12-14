@@ -5,7 +5,7 @@ import { MATERIALS } from "@/lib/catalog/materials";
 import { PATTERN_IDS, type PatternId } from "@/lib/catalog/patterns";
 import { validateDesignAgainstTemplate, type DesignContext } from "@/lib/design/validate";
 import { designSpecSchema, MAX_LAYERS_PER_AREA, MAX_LAYERS_TOTAL, type DesignLayer, type DesignSpec } from "@/types/design-spec";
-import { STYLE_GROUP_IDS } from "@/lib/catalog/garment-types";
+import { isBlueprintType, STYLE_GROUP_IDS, type StyleGroup } from "@/lib/catalog/garment-types";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
 import { findBrandTerm } from "./brands";
@@ -70,6 +70,14 @@ export type PlanVariation = z.infer<typeof planVariationSchema>;
 
 // ─── template → planner vocabulary ───────────────────────────────────────────
 
+/**
+ * The style groups the planner may change. A made-to-measure garment's style is its blueprint's (fit,
+ * neckline, sleeves, hem), changed only in its blueprint form, so the planner gets none.
+ */
+function plannedStyleGroups(template: TemplateConfig): readonly StyleGroup[] {
+  return isBlueprintType(template.garmentType) ? [] : templateStyleGroups(template);
+}
+
 export function planConstraints(template: TemplateConfig, dressName: string): PlanConstraints {
   return {
     dressName,
@@ -80,7 +88,7 @@ export function planConstraints(template: TemplateConfig, dressName: string): Pl
     fonts: [...template.allowedFonts],
     decorations: DECORATIONS.filter((d) => template.allowedDecorations.includes(d.id)).map((d) => ({ id: d.id, label: d.label })),
     areas: template.placementAreas.map((a) => ({ id: a.id, label: a.label, side: a.side, widthCm: a.widthCm, heightCm: a.heightCm })),
-    styleOptions: Object.fromEntries(templateStyleGroups(template).map((g) => [g, styleOptionsFor(template, g).map((o) => ({ id: o.id, label: o.label }))])),
+    styleOptions: Object.fromEntries(plannedStyleGroups(template).map((g) => [g, styleOptionsFor(template, g).map((o) => ({ id: o.id, label: o.label }))])),
     materials: template.materials.options.map((o) => ({ id: o.id, label: MATERIALS[o.id].label })),
     ownMaterial: template.materials.default,
     layersAllowed: template.placementAreas.length > 0,
@@ -220,7 +228,7 @@ export function variationToSpec(base: DesignSpec, variation: PlanVariation, ctx:
   }
 
   const styleOptions = { ...base.styleOptions };
-  for (const group of templateStyleGroups(template)) {
+  for (const group of plannedStyleGroups(template)) {
     const wanted = variation.styleOptions?.[group];
     if (wanted && styleOptionsFor(template, group).some((o) => o.id === wanted)) {
       styleOptions[group] = wanted;

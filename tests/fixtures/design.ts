@@ -3,7 +3,7 @@ import type { DesignContext } from "@/lib/design/validate";
 import { MemoryStorageAdapter } from "@/lib/storage/memory";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { renderGarment, renderMask, type GarmentStyle } from "@/prisma/seed-garments";
-import type { DesignSpec } from "@/types/design-spec";
+import { DESIGN_SPEC_VERSION, type DesignSpec } from "@/types/design-spec";
 import { templateConfigSchema, type TemplateConfig } from "@/types/template";
 
 export const PRODUCT_ID = "3f2b8a52-6c1e-4b7a-9d0f-1a2b3c4d5e6f";
@@ -37,7 +37,7 @@ export const TEMPLATE: TemplateConfig = templateConfigSchema.parse({
 /** A valid design: emerald skirt with polka dots, text + decoration on the chest, square neckline. */
 export function validSpec(overrides: Partial<DesignSpec> = {}): DesignSpec {
   return {
-    version: 1,
+    version: DESIGN_SPEC_VERSION,
     productId: PRODUCT_ID,
     templateId: TEMPLATE_ID,
     templateVersion: 3,

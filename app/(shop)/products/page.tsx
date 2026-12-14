@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ProductCard } from "@/components/shop/product-card";
-import { Button } from "@/components/ui/button";
+import { TshirtDrawing } from "@/components/shop/tshirt-drawing";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/select";
-import { AUDIENCE_IDS, AUDIENCES } from "@/lib/catalog/garment-types";
+import { startingBlueprint } from "@/lib/blueprint/blueprint";
+import { tshirtOutline } from "@/lib/blueprint/outline";
+import { AUDIENCE_IDS, AUDIENCES, garmentTypesFor, isBlueprintType } from "@/lib/catalog/garment-types";
 import { signCatalogImages } from "@/lib/catalog/images";
 import { getPrisma } from "@/lib/db";
-import { getFilterOptions, listProducts, parseProductFilters } from "@/lib/shop/catalog";
+import { findBlueprintProduct, getFilterOptions, listProducts, parseProductFilters } from "@/lib/shop/catalog";
 
 export async function generateMetadata({ searchParams }: PageProps<"/products">): Promise<Metadata> {
   const section = parseProductFilters(await searchParams).for;
@@ -19,7 +22,13 @@ export async function generateMetadata({ searchParams }: PageProps<"/products">)
 export default async function ProductsPage({ searchParams }: PageProps<"/products">) {
   const filters = parseProductFilters(await searchParams);
   const db = getPrisma();
-  const [products, options] = await Promise.all([listProducts(db, filters), getFilterOptions(db, filters.for)]);
+  // A section that offers a made-to-measure T-shirt links to its blueprint form (when one is on sale).
+  const offersTshirt = filters.for !== undefined && garmentTypesFor(filters.for).some(isBlueprintType);
+  const [products, options, tshirtProduct] = await Promise.all([
+    listProducts(db, filters),
+    getFilterOptions(db, filters.for),
+    offersTshirt ? findBlueprintProduct(db) : Promise.resolve(null),
+  ]);
   const covers = await signCatalogImages(products.map((p) => p.coverKey));
   const activeCategory = options.categories.find((c) => c.slug === filters.category);
   const { for: section, ...narrowing } = filters;
@@ -125,6 +134,22 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
             Have something in mind? Start from a photo or description
           </Link>
         </div>
+        {section && tshirtProduct && (
+          <div className="flex items-center gap-4 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-5" data-testid="tshirt-entry">
+            <TshirtDrawing
+              outline={tshirtOutline(startingBlueprint(section, { fit: "regular", neckline: "crew", sleeves: "short", hem: "straight" }))}
+              views={["front"]}
+              className="w-20 shrink-0 sm:w-28"
+            />
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+              <h2 className="text-xl font-semibold">Design your own T-shirt</h2>
+              <p className="text-sm text-muted-foreground">Made to your measurements: choose the fit, neckline, sleeves and size, then adjust any measurement.</p>
+              <Link href={`/design/tshirt?for=${section}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Start your blueprint
+              </Link>
+            </div>
+          </div>
+        )}
         {products.length === 0 ? (
           <div className="flex flex-col items-start gap-2 rounded-2xl border border-dashed bg-card p-8">
             <p className="font-medium">Nothing matches these filters.</p>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { STYLE_GROUP_IDS } from "@/lib/catalog/garment-types";
+import { BLUEPRINT_REGIONS } from "@/lib/blueprint/template";
+import { isBlueprintType, STYLE_GROUP_IDS } from "@/lib/catalog/garment-types";
 
 import { assertAdmin, type Actor } from "@/lib/auth/policy";
 import { IN_CATALOG } from "@/lib/catalog/product-status";
@@ -88,6 +89,10 @@ export async function getTemplateForEdit(
 
 /** Rules a template must satisfy before customers can use it. Returns human-readable problems. */
 export function activationProblems(config: TemplateConfig): string[] {
+  // A made-to-measure garment's pictures, masks and print areas are drawn from each design's blueprint.
+  if (isBlueprintType(config.garmentType)) {
+    return blueprintActivationProblems(config);
+  }
   const problems: string[] = [];
   if (!config.garmentImages.front) {
     problems.push("Upload a front garment image.");
@@ -104,6 +109,22 @@ export function activationProblems(config: TemplateConfig): string[] {
     problems.push(`Upload a mask for: ${unmasked.map((r) => r.label).join(", ")}.`);
   }
   if (config.allowedFonts.length === 0 && config.placementAreas.length > 0) {
+    problems.push("Allow at least one font for text in the placement areas.");
+  }
+  return problems;
+}
+
+function blueprintActivationProblems(config: TemplateConfig): string[] {
+  const problems: string[] = [];
+  const drawn = config.regions.filter((r) => r.recolorable && BLUEPRINT_REGIONS.some((id) => id === r.id));
+  if (drawn.length === 0) {
+    problems.push("Make the body, sleeves or neckband recolorable.");
+  }
+  const undrawn = config.regions.filter((r) => r.recolorable && !BLUEPRINT_REGIONS.some((id) => id === r.id));
+  if (undrawn.length > 0) {
+    problems.push(`Only the body, sleeves and neckband are drawn on a made-to-measure garment: remove ${undrawn.map((r) => r.label).join(", ")}.`);
+  }
+  if (config.allowedFonts.length === 0) {
     problems.push("Allow at least one font for text in the placement areas.");
   }
   return problems;

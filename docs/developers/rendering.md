@@ -54,6 +54,10 @@ The customizable demo items (five dresses, two shirts, two panjabis) are designe
 
 [`prisma/seed-garments.ts`](../../prisma/seed-garments.ts) draws garments for seeded dresses without a `photoStyle` (and the test fixtures): near-white fabric with soft folds, seams and shadows (multiply keeps them visible under any colour), on a plain `#f3f2ef` background. It draws one picture per neckline × sleeve × length (27 fronts; 9 backs, which ignore the neckline), and each region's mask from exactly the same shapes, so they line up. The regions are Sleeves & straps (`straps`), Bodice and Skirt. `tests/unit/seed-garments.test.ts` checks that every print area stays on the fabric for every style and that regions never overlap. The seed uploads identical images once, and leaves a template that already has style pictures untouched.
 
+## Blueprint T-shirts (drawn per design)
+
+A made-to-measure T-shirt has no stored pictures: `checkDesign` gives each design its blueprint's own template (`lib/blueprint/template.ts`), whose garment pictures and masks are **blueprint keys** like `blueprint/front-body/tm0000-m-1070-720-460-210-180-1070.png`, the last segment encoding the whole blueprint. `storageAssets().product()` draws such a key with sharp from `blueprintPictureSvg` (`lib/blueprint/picture.ts`; 1200×1560, the seeded dresses' shape) instead of reading storage, once per render. So the render plan stays the only input and the output is deterministic; garments with stored pictures render exactly as before (`tests/unit/renderer.test.ts` is unchanged). Try-on and the 3D view use the same flat garment (`renderFlatGarment` with the drawn masks), with the blueprint's body length for the fit.
+
 ## Text without system fonts
 
 Serverless hosts have no fontconfig, and sharp's text engine ignored the font files. Text is therefore converted to **vector outlines** with opentype.js ([`lib/renderer/text-outline.ts`](../../lib/renderer/text-outline.ts)), then rasterized from SVG:

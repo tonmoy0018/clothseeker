@@ -43,6 +43,16 @@ Either way it disappears from the shop immediately. Customers who already ordere
 
 **If someone else saved the template at the same time**, you'll see "Someone else saved this template meanwhile". Reload the page; your unsaved changes are lost.
 
+## The made-to-measure T-shirt
+
+Customers design T-shirts from a blueprint (fit, style, size and their own measurements) at **Design your own T-shirt**. Every one of these designs belongs to one catalogue item, **Made-to-Measure T-shirt** (garment type "Men's & women's T-shirt (made to measure)"). It never appears in the shop's lists and can't be bought as a ready-made item.
+
+- Keep it **Active** with a **live template**, or the "Design your own T-shirt" card disappears.
+- Its template's style options must keep their ids: fit `regular`/`slim`/`oversized`/`cropped`, neckline `crew`/`v-neck`/`scoop`, sleeves `short`/`three-quarter`/`long`, hem `straight`/`curved`. You may change their names and add-on prices; saving refuses any other id.
+- **No pictures to upload.** Each customer's T-shirt is drawn from their measurements: the garment, its parts (Body, Sleeves, Neckband) and its print areas (Chest, Whole front, Left sleeve, Right sleeve, Back), so they always fit that T-shirt. Rename the areas in the template if you like (matching ids keep your names). Only the body, sleeves and neckband can be recolorable; going live needs one of them and a font.
+- **Prices:** the size's price, the fit and sleeve extras, and **Custom measurement** (under Add-on prices) for each measurement a customer moves more than about a size away from their size's. Orders are instant, like other designs.
+- The order's measurements are in the design's blueprint. A sewing pattern for production is planned for a later part.
+
 ## Notes
 
 - Every change here is recorded in the audit log: who changed what and when. Only field names are stored, never personal data.

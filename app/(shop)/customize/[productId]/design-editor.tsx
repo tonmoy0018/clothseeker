@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Redo2, ScanFace, Shirt, Undo2 } from "lucide-react";
+import { Redo2, ScanFace, Shirt, Undo2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { FONTS, fontUrl } from "@/lib/catalog/fonts";
 import { GARMENT_TYPES } from "@/lib/catalog/garment-types";
 import { decorationSvg } from "@/lib/catalog/decorations";
+import { withBlueprintPictureUrls } from "@/lib/blueprint/picture";
+import { templateForDesign } from "@/lib/blueprint/template";
 import type { FabricField } from "@/lib/design/fabric-warp";
 import { garmentPicture } from "@/lib/design/garment-variant";
 import { hasMaterialLook } from "@/lib/design/material-look";
@@ -20,12 +22,11 @@ import { validateDesignAgainstTemplate, type DesignIssue } from "@/lib/design/va
 import type { Size } from "@/lib/generated/prisma/enums";
 import { formatBDT } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { designSpecSchema, type DesignLayer, type DesignSpec } from "@/types/design-spec";
+import { DESIGN_SPEC_VERSION, parseDesignSpec, type DesignLayer, type DesignSpec } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
 import { addDesignToCartAction, saveDesignAction, uploadDesignImageAction, type DesignActionResult } from "./actions";
 import { CutoutDialog } from "./cutout-dialog";
-import { Garment3dView } from "@/app/(shop)/_model-3d/garment-3d-view";
 import { LiveMirror } from "@/app/(shop)/_try-on/live-mirror";
 import { TryOnPanel } from "@/app/(shop)/_try-on/try-on-panel";
 
@@ -37,6 +38,7 @@ import { FabricTab } from "./fabric-tab";
 import { MaterialPicker } from "./material-picker";
 import { PersonaliseTab } from "./personalise-tab";
 import { composeGarment, decorationDataUrl, fabricFieldFor, loadImage, offFabricOverlay, type ClientFill, type ClientMaterial, type ClientPrint } from "./recolor";
+import { BlueprintSummary, blueprintFormHref } from "./blueprint-summary";
 import { StyleTab } from "./style-tab";
 
 const HISTORY_LIMIT = 50;
@@ -80,9 +82,10 @@ function newLayerId(): string {
 function readDraft(p: DesignEditorProps): DesignSpec | null {
   try {
     const raw = window.sessionStorage.getItem(draftKey(p.productId));
-    const draft = raw ? designSpecSchema.safeParse(JSON.parse(raw)) : null;
-    if (draft?.success && draft.data.productId === p.productId) {
-      return { ...draft.data, templateId: p.templateId, templateVersion: p.templateVersion };
+    // parseDesignSpec upgrades a draft kept from before a spec version change; a bad one throws.
+    const draft = raw ? parseDesignSpec(JSON.parse(raw)) : null;
+    if (draft && draft.productId === p.productId) {
+      return { ...draft, templateId: p.templateId, templateVersion: p.templateVersion };
     }
   } catch {
     // Storage unavailable (private mode) or bad JSON — start fresh.
@@ -92,7 +95,7 @@ function readDraft(p: DesignEditorProps): DesignSpec | null {
 
 function defaultSpec(p: DesignEditorProps): DesignSpec {
   return {
-    version: 1,
+    version: DESIGN_SPEC_VERSION,
     productId: p.productId,
     templateId: p.templateId,
     templateVersion: p.templateVersion,
@@ -121,11 +124,14 @@ function centredBox(area: { widthCm: number; heightCm: number }, fraction: numbe
 }
 
 export function DesignEditor(props: DesignEditorProps) {
-  const { config } = props;
   const router = useRouter();
   // Client-only component (loaded with ssr: false), so the initializer can read sessionStorage.
   const [restoredDraft] = useState(() => (props.initialDesign ? null : readDraft(props)));
   const [spec, setSpec] = useState<DesignSpec>(() => props.initialDesign?.spec ?? restoredDraft ?? defaultSpec(props));
+  // A blueprint T-shirt is drawn from its own template (pictures, masks and print areas from its blueprint).
+  const blueprint = spec.blueprint;
+  const config = useMemo(() => templateForDesign(props.config, { blueprint }), [props.config, blueprint]);
+  const imageUrls = useMemo(() => withBlueprintPictureUrls(config, props.imageUrls), [config, props.imageUrls]);
   const [past, setPast] = useState<DesignSpec[]>([]);
   const [future, setFuture] = useState<DesignSpec[]>([]);
   const [designId, setDesignId] = useState<string | null>(props.initialDesign?.designId ?? null);
@@ -144,7 +150,6 @@ export function DesignEditor(props: DesignEditorProps) {
   const [showTryOn, setShowTryOn] = useState(false);
   const tryOnPanel = useRef<HTMLDivElement>(null);
   const [showMirror, setShowMirror] = useState(false);
-  const [show3d, setShow3d] = useState(false);
   /** What the design was started from, in the customer's words: their photo or their drawing. */
   const reference = props.initialDesign?.referenceIsDrawing ? "drawing" : "photo";
   const [mirrorPhoto, setMirrorPhoto] = useState<Blob | null>(null);
@@ -202,12 +207,12 @@ export function DesignEditor(props: DesignEditorProps) {
       config.regions.flatMap((region) => {
         const part = spec.parts[region.id];
         const maskKey = pictures[s].maskFor(region.id);
-        const maskUrl = maskKey ? props.imageUrls[maskKey] : undefined;
+        const maskUrl = maskKey ? imageUrls[maskKey] : undefined;
         if (!part || !maskUrl || !region.recolorable) return [];
         return [{ maskUrl, color: part.color, pattern: part.pattern ?? null, print: clientPrint(part.print) }];
       });
     return { front: fills("front"), back: fills("back") };
-  }, [config.regions, pictures, spec.parts, props.imageUrls, clientPrint]);
+  }, [config.regions, pictures, spec.parts, imageUrls, clientPrint]);
 
   // The chosen fabric's look over the whole garment, as the server draws it (plan.material).
   const materialBySide = useMemo(() => {
@@ -218,12 +223,12 @@ export function DesignEditor(props: DesignEditorProps) {
       pictureWidthCm: widthCm,
       maskUrls: config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       }),
     });
     return { front: forSide("front"), back: forSide("back") };
-  }, [spec.material, config.materials.default, config.regions, pictures, props.imageUrls, widthCm]);
+  }, [spec.material, config.materials.default, config.regions, pictures, imageUrls, widthCm]);
 
   // Over each side: the garment off the fabric, to trim items in areas that keep to the fabric. Each
   // overlay remembers the garment picture it was made from and is only used while that one is shown.
@@ -235,7 +240,7 @@ export function DesignEditor(props: DesignEditorProps) {
       const garment = garments[s];
       const maskUrls = config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       });
       if (!garment || maskUrls.length === 0 || !config.placementAreas.some((a) => a.side === s && a.clipToFabric)) continue;
@@ -248,7 +253,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [garments, pictures, config.regions, config.placementAreas, props.imageUrls]);
+  }, [garments, pictures, config.regions, config.placementAreas, imageUrls]);
   // The fabric's shape for each side, so items look printed on it (bent along folds, shaded, wrapped).
   type Shape = { garment: HTMLCanvasElement; field: FabricField };
   const [shapes, setShapes] = useState<{ front: Shape | null; back: Shape | null }>({ front: null, back: null });
@@ -258,7 +263,7 @@ export function DesignEditor(props: DesignEditorProps) {
       const garment = garments[s];
       const maskUrls = config.regions.flatMap((r) => {
         const key = pictures[s].maskFor(r.id);
-        const url = key ? props.imageUrls[key] : undefined;
+        const url = key ? imageUrls[key] : undefined;
         return url ? [url] : [];
       });
       if (!garment || maskUrls.length === 0) continue;
@@ -271,7 +276,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [garments, pictures, config.regions, props.imageUrls]);
+  }, [garments, pictures, config.regions, imageUrls]);
   const fieldFor = (s: "front" | "back") => {
     const shape = shapes[s];
     return shape && shape.garment === garments[s] ? shape.field : null;
@@ -286,7 +291,7 @@ export function DesignEditor(props: DesignEditorProps) {
     let cancelled = false;
     for (const s of ["front", "back"] as const) {
       const key = pictures[s].garmentKey;
-      const url = key ? props.imageUrls[key] : undefined;
+      const url = key ? imageUrls[key] : undefined;
       if (!url) {
         continue;
       }
@@ -301,7 +306,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [fillsBySide, materialBySide, pictures, props.imageUrls, config.recolor]);
+  }, [fillsBySide, materialBySide, pictures, imageUrls, config.recolor]);
 
   // ── editing helpers ────────────────────────────────────────────────────────
   function commit(next: DesignSpec | ((current: DesignSpec) => DesignSpec)) {
@@ -559,12 +564,6 @@ export function DesignEditor(props: DesignEditorProps) {
           Live mirror
         </Button>
       )}
-      {pictures.front.garmentKey !== null && (
-        <Button variant="outline" data-testid="open-3d-view" onClick={() => setShow3d(true)}>
-          <Box className="size-4" />
-          3D view
-        </Button>
-      )}
     </>
   );
 
@@ -624,11 +623,6 @@ export function DesignEditor(props: DesignEditorProps) {
                 <ScanFace className="size-4" />
               </RailButton>
             )}
-            {pictures.front.garmentKey !== null && (
-              <RailButton label="3D view" pressed={show3d} onClick={() => setShow3d(true)}>
-                <Box className="size-4" />
-              </RailButton>
-            )}
           </div>
           <div className="absolute right-3 bottom-3 flex flex-col gap-2" role="group" aria-label="Garment side">
             {(["front", "back"] as const).filter((s) => pictures[s].garmentKey !== null).map((s) => (
@@ -657,15 +651,6 @@ export function DesignEditor(props: DesignEditorProps) {
             onSignIn={() => handleResult({ status: "signin" }, () => undefined)}
           />
         )}
-        {show3d && (
-          <Garment3dView
-            source={{ kind: "design", spec, designId }}
-            signedIn={props.customerId !== null}
-            noun={garment.noun}
-            onSignIn={() => handleResult({ status: "signin" }, () => undefined)}
-            onClose={() => setShow3d(false)}
-          />
-        )}
         {showMirror && (
           <LiveMirror
             noun={garment.noun}
@@ -676,7 +661,7 @@ export function DesignEditor(props: DesignEditorProps) {
               const drawn = printedRef.current?.garment === front ? printedRef.current.printed : front;
               const maskUrls = config.regions.flatMap((r) => {
                 const key = pictures.front.maskFor(r.id);
-                const url = key ? props.imageUrls[key] : undefined;
+                const url = key ? imageUrls[key] : undefined;
                 return url ? [url] : [];
               });
               return (await import("@/lib/vision/mirror/garment-source")).garmentFromDesign(drawn, maskUrls, readParts);
@@ -780,13 +765,17 @@ export function DesignEditor(props: DesignEditorProps) {
             </div>
           </div>
           <div role="tabpanel" id="panel-style" aria-labelledby="tab-style" hidden={tab !== "style"}>
-            <StyleTab
-              config={config}
-              spec={spec}
-              imageUrls={props.imageUrls}
-              previewFollows={config.styleVariants.length > 0}
-              onChoose={(group, optionId) => commit((s) => ({ ...s, styleOptions: { ...s.styleOptions, [group]: optionId } }))}
-            />
+            {spec.blueprint ? (
+              <BlueprintSummary blueprint={spec.blueprint} config={config} designId={designId} />
+            ) : (
+              <StyleTab
+                config={config}
+                spec={spec}
+                imageUrls={imageUrls}
+                previewFollows={config.styleVariants.length > 0}
+                onChoose={(group, optionId) => commit((s) => ({ ...s, styleOptions: { ...s.styleOptions, [group]: optionId } }))}
+              />
+            )}
           </div>
           <div role="tabpanel" id="panel-personalise" aria-labelledby="tab-personalise" hidden={tab !== "personalise"}>
             <PersonaliseTab
@@ -895,6 +884,14 @@ export function DesignEditor(props: DesignEditorProps) {
             <QuoteRequest reference={reference} designId={designId} saved={designId !== null && !dirty && !isDraft} onSignIn={() => handleResult({ status: "signin" }, () => undefined)} />
           )}
 
+          {spec.blueprint ? (
+            <p className="text-sm">
+              <span className="font-medium">Size {spec.blueprint.size}</span>, made to your measurements.{" "}
+              <Link href={blueprintFormHref(spec.blueprint, designId)} className="text-primary underline underline-offset-2">
+                Edit blueprint
+              </Link>
+            </p>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">Size</span>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${garment.label} size`}>
@@ -911,6 +908,7 @@ export function DesignEditor(props: DesignEditorProps) {
               ))}
             </div>
           </div>
+          )}
 
           {props.ownDress ? (
             <div className="flex flex-wrap items-center gap-3">

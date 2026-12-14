@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { assertCustomer, type Actor } from "@/lib/auth/policy";
+import { BLUEPRINT_TYPES } from "@/lib/catalog/garment-types";
 import type { PrismaClient } from "@/lib/db/client";
 import { Size } from "@/lib/generated/prisma/enums";
 import { priceStoredDesign } from "@/lib/design/service";
@@ -46,7 +47,8 @@ export async function addToCart(db: PrismaClient, actor: Actor, rawInput: unknow
       size: input.size,
       colorName: input.color,
       isActive: true,
-      product: { status: "ACTIVE" },
+      // Made-to-measure garments (a blueprint T-shirt) are only sold as designs, never ready-made.
+      product: { status: "ACTIVE", garmentType: { notIn: [...BLUEPRINT_TYPES] } },
     },
     select: { id: true, stock: true },
   });
