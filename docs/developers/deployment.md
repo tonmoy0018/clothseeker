@@ -47,6 +47,8 @@ pnpm worker:hosted
 
 It uses the AI providers from `.env.local` (the file sets none). While it's off, live customers' AI jobs wait in the queue (they survive restarts) and the sweeps catch up when it starts. The local worker (`pnpm worker`) serves only the local database. Both on the 8 GB Mac compete for memory when they load the local models (try-on, planner, 3D): run one at a time.
 
+**Always on (2026-12-14):** `bash scripts/hosted-worker-agent.sh install` keeps it running with a macOS launch agent (`app.clothseeker.worker-hosted`): it starts at login, restarts if it stops, and keeps the Mac awake while it runs (`caffeinate`). `status` shows whether it runs and the last log lines, `logs` follows the log (`~/Library/Logs/clothseeker/worker-hosted.log`), `uninstall` stops it. The Mac must still be on, logged in and plugged in; install it on one Mac only. While it's off, live customers see "Our AI studio is offline" after 15 s. Its emails are only logged until `EMAIL_PROVIDER`/`SMTP_URL` are set in `.env.hosted.nosync`.
+
 ## One-time setup (done on 2026-11-27, for the record)
 
 1. `supabase login`; `supabase orgs create ClothSeeker`; `supabase projects create clothseeker --org-id … --region ap-south-1 --db-password …`.

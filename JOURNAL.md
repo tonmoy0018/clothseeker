@@ -4,6 +4,14 @@ The updates to the project: what changed, when, and who did it. Each update has 
 dated log of the steps in it. The names are agreed by the team;
 ## Updates
 
+### Live site's AI always on — 2026-12-14 — Tonmoy Biswas
+
+- The live site showed "AI studio offline" because no worker was running for it; its worker now starts by itself at login and restarts if it stops (`bash scripts/hosted-worker-agent.sh install`).
+- Commits / PR: this update's commit
+
+**Log**
+- 2026-12-14 — Live worker started; waiting AI requests finished; launch agent installed on Tonmoy's Mac.
+
 ### Fabric choice, password reset and a better local AI planner — 2026-12-07 to 2026-12-08 — Md Shihab Uddin
 
 - Customers choose the fabric (cotton, linen, khadi, muslin, silk, satin, georgette, chiffon, wool blend). Each has its own extra price, the garment's own fabric is included, and the spec sheet names the fabric to cut.
