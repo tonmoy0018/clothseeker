@@ -12,7 +12,7 @@ import type { Role } from "@/lib/generated/prisma/enums";
 import { serverEnvSchema, parseEnv } from "@/lib/env/schema";
 import { storeProductImage } from "@/lib/admin/media";
 import { majorToMinor } from "@/lib/money";
-import { DEFAULT_TEMPLATE_CONFIG, defaultTemplateConfig } from "@/lib/catalog/default-template";
+import { DEFAULT_TEMPLATE_CONFIG, DEFAULT_TSHIRT_TEMPLATE_CONFIG, defaultTemplateConfig } from "@/lib/catalog/default-template";
 import { defaultMaterials } from "@/lib/catalog/materials";
 import { pictureGroups } from "@/lib/garment-photo/style-files";
 import { BUCKETS } from "@/lib/storage/buckets";
@@ -145,6 +145,8 @@ async function templateConfigFor(db: PrismaClient, supabase: SupabaseClient, pro
     }
     return withReplaced(current, await photoTemplate(supabase, product, photoStyle, productId));
   }
+  // A made-to-measure T-shirt's pictures will be drawn from each design's blueprint, not seeded.
+  if (type === "tshirt") return { config: templateConfigSchema.parse({ ...DEFAULT_TSHIRT_TEMPLATE_CONFIG, ...(current ? pick(current) : {}) }), drawn: false, replaced: [] };
   if (type !== "dress") return null; // drawn garments exist only for dresses
 
   const placementAreas = DEFAULT_TEMPLATE_CONFIG.placementAreas.map((area) => (area.id === "front-skirt" ? { ...area, ...SEED_SKIRT_AREA } : area));

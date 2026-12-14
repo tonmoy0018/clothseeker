@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { normalizeForRender } from "@/lib/design/normalize";
 import { basePriceForSize, priceDesign } from "@/lib/design/pricing";
 import { layerFitsArea, validateDesignAgainstTemplate } from "@/lib/design/validate";
-import { DesignSpecError, parseDesignSpec, type DesignSpec } from "@/types/design-spec";
+import { DESIGN_SPEC_VERSION, DesignSpecError, parseDesignSpec, type DesignSpec } from "@/types/design-spec";
 
 import { CONTEXT, CUSTOMER_ID, KEYS, TEMPLATE, validSpec } from "../fixtures/design";
 
@@ -21,8 +21,18 @@ describe("parseDesignSpec", () => {
     expect(spec.parts.skirt?.color).toBe("#1f6f50");
   });
 
+  it("upgrades a version 1 design, which had no blueprint", () => {
+    const { blueprint, ...v1 } = { ...validSpec(), version: 1 };
+    expect(blueprint).toBeUndefined();
+    const upgraded = parseDesignSpec(v1);
+    expect(upgraded.version).toBe(DESIGN_SPEC_VERSION);
+    expect(upgraded.blueprint).toBeUndefined();
+    expect(upgraded.layers).toEqual(validSpec().layers);
+  });
+
   it("rejects unknown versions, kinds, fonts and malformed text", () => {
-    expect(() => parseDesignSpec({ ...validSpec(), version: 2 })).toThrow(DesignSpecError);
+    expect(() => parseDesignSpec({ ...validSpec(), version: DESIGN_SPEC_VERSION + 1 })).toThrow(DesignSpecError);
+    expect(() => parseDesignSpec({ ...validSpec(), version: 0 })).toThrow(DesignSpecError);
     const base = validSpec();
     const [text] = base.layers;
     if (!text || text.kind !== "text") throw new Error("fixture");

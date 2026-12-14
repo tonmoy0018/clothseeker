@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { DesignContext } from "@/lib/design/validate";
-import type { DesignSpec } from "@/types/design-spec";
+import { DESIGN_SPEC_VERSION, type DesignSpec } from "@/types/design-spec";
 import { STYLE_GROUP_IDS, type StyleGroup } from "@/lib/catalog/garment-types";
 import { styleOptionsFor, templateStyleGroups, type TemplateConfig } from "@/types/template";
 
@@ -70,7 +70,7 @@ export function startingSpec(
 ): DesignSpec {
   const groups = templateStyleGroups(template.config);
   return {
-    version: 1,
+    version: DESIGN_SPEC_VERSION,
     productId: template.productId,
     templateId: template.templateId,
     templateVersion: template.version,

@@ -23,6 +23,7 @@ const EXAMPLES: Record<GarmentType, readonly string[]> = {
   dress: ["Pastel florals on the skirt", "Make it evening-ready in emerald", "Airy linen for summer"],
   shirt: ["Navy linen for summer", 'Add "AK" small on the chest', "A crisp white silk shirt"],
   panjabi: ["Ivory silk for Eid", "Wine with a gold star on the chest", "Light linen for summer"],
+  tshirt: ["Black with a small white star on the chest", "Navy and white stripes", 'Add "AK" small on the chest'],
 };
 /** Once there are ideas on screen, a follow-up. */
 const REFINE_EXAMPLE = "Like option 2 but darker";

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { FONTS, fontUrl } from "@/lib/catalog/fonts";
 import { GARMENT_TYPES } from "@/lib/catalog/garment-types";
 import { decorationSvg } from "@/lib/catalog/decorations";
+import { tshirtOutline } from "@/lib/blueprint/outline";
+import { outlineSvg } from "@/lib/blueprint/svg";
 import type { FabricField } from "@/lib/design/fabric-warp";
 import { garmentPicture } from "@/lib/design/garment-variant";
 import { hasMaterialLook } from "@/lib/design/material-look";
@@ -20,7 +22,8 @@ import { validateDesignAgainstTemplate, type DesignIssue } from "@/lib/design/va
 import type { Size } from "@/lib/generated/prisma/enums";
 import { formatBDT } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { designSpecSchema, type DesignLayer, type DesignSpec } from "@/types/design-spec";
+import type { Blueprint } from "@/types/blueprint";
+import { DESIGN_SPEC_VERSION, parseDesignSpec, type DesignLayer, type DesignSpec } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
 import { addDesignToCartAction, saveDesignAction, uploadDesignImageAction, type DesignActionResult } from "./actions";
@@ -37,6 +40,7 @@ import { FabricTab } from "./fabric-tab";
 import { MaterialPicker } from "./material-picker";
 import { PersonaliseTab } from "./personalise-tab";
 import { composeGarment, decorationDataUrl, fabricFieldFor, loadImage, offFabricOverlay, type ClientFill, type ClientMaterial, type ClientPrint } from "./recolor";
+import { BlueprintSummary, blueprintFormHref } from "./blueprint-summary";
 import { StyleTab } from "./style-tab";
 
 const HISTORY_LIMIT = 50;
@@ -80,9 +84,10 @@ function newLayerId(): string {
 function readDraft(p: DesignEditorProps): DesignSpec | null {
   try {
     const raw = window.sessionStorage.getItem(draftKey(p.productId));
-    const draft = raw ? designSpecSchema.safeParse(JSON.parse(raw)) : null;
-    if (draft?.success && draft.data.productId === p.productId) {
-      return { ...draft.data, templateId: p.templateId, templateVersion: p.templateVersion };
+    // parseDesignSpec upgrades a draft kept from before a spec version change; a bad one throws.
+    const draft = raw ? parseDesignSpec(JSON.parse(raw)) : null;
+    if (draft && draft.productId === p.productId) {
+      return { ...draft, templateId: p.templateId, templateVersion: p.templateVersion };
     }
   } catch {
     // Storage unavailable (private mode) or bad JSON — start fresh.
@@ -90,9 +95,23 @@ function readDraft(p: DesignEditorProps): DesignSpec | null {
   return null;
 }
 
+/** The blueprint's drawing of one side as a garment picture, in the design's colours (900 px wide). */
+async function blueprintGarment(blueprint: Blueprint, parts: DesignSpec["parts"], side: "front" | "back"): Promise<HTMLCanvasElement> {
+  const body = parts.body?.color ?? "#f7f7f4";
+  const svg = outlineSvg(tshirtOutline(blueprint), side, { body, sleeves: parts.sleeves?.color ?? body, neckband: parts.neckband?.color ?? body }, 900);
+  const image = new window.Image(); // next/image takes the name `Image` here
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext("2d")?.drawImage(image, 0, 0);
+  return canvas;
+}
+
 function defaultSpec(p: DesignEditorProps): DesignSpec {
   return {
-    version: 1,
+    version: DESIGN_SPEC_VERSION,
     productId: p.productId,
     templateId: p.templateId,
     templateVersion: p.templateVersion,
@@ -282,12 +301,20 @@ export function DesignEditor(props: DesignEditorProps) {
     return trim && trim.garment === garments[s] ? trim.overlay : null;
   };
 
+  const blueprint = spec.blueprint;
+  const parts = spec.parts;
   useEffect(() => {
     let cancelled = false;
     for (const s of ["front", "back"] as const) {
       const key = pictures[s].garmentKey;
       const url = key ? props.imageUrls[key] : undefined;
       if (!url) {
+        // A made-to-measure garment without template pictures yet is drawn from its blueprint.
+        if (blueprint) {
+          void blueprintGarment(blueprint, parts, s).then((canvas) => {
+            if (!cancelled) setGarments((g) => ({ ...g, [s]: canvas }));
+          });
+        }
         continue;
       }
       void composeGarment(url, fillsBySide[s], 900, config.recolor, materialBySide[s])
@@ -301,7 +328,7 @@ export function DesignEditor(props: DesignEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [fillsBySide, materialBySide, pictures, props.imageUrls, config.recolor]);
+  }, [fillsBySide, materialBySide, pictures, props.imageUrls, config.recolor, blueprint, parts]);
 
   // ── editing helpers ────────────────────────────────────────────────────────
   function commit(next: DesignSpec | ((current: DesignSpec) => DesignSpec)) {
@@ -780,13 +807,17 @@ export function DesignEditor(props: DesignEditorProps) {
             </div>
           </div>
           <div role="tabpanel" id="panel-style" aria-labelledby="tab-style" hidden={tab !== "style"}>
-            <StyleTab
-              config={config}
-              spec={spec}
-              imageUrls={props.imageUrls}
-              previewFollows={config.styleVariants.length > 0}
-              onChoose={(group, optionId) => commit((s) => ({ ...s, styleOptions: { ...s.styleOptions, [group]: optionId } }))}
-            />
+            {spec.blueprint ? (
+              <BlueprintSummary blueprint={spec.blueprint} config={config} designId={designId} />
+            ) : (
+              <StyleTab
+                config={config}
+                spec={spec}
+                imageUrls={props.imageUrls}
+                previewFollows={config.styleVariants.length > 0}
+                onChoose={(group, optionId) => commit((s) => ({ ...s, styleOptions: { ...s.styleOptions, [group]: optionId } }))}
+              />
+            )}
           </div>
           <div role="tabpanel" id="panel-personalise" aria-labelledby="tab-personalise" hidden={tab !== "personalise"}>
             <PersonaliseTab
@@ -895,6 +926,14 @@ export function DesignEditor(props: DesignEditorProps) {
             <QuoteRequest reference={reference} designId={designId} saved={designId !== null && !dirty && !isDraft} onSignIn={() => handleResult({ status: "signin" }, () => undefined)} />
           )}
 
+          {spec.blueprint ? (
+            <p className="text-sm">
+              <span className="font-medium">Size {spec.blueprint.size}</span>, made to your measurements.{" "}
+              <Link href={blueprintFormHref(spec.blueprint, designId)} className="text-primary underline underline-offset-2">
+                Edit blueprint
+              </Link>
+            </p>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">Size</span>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${garment.label} size`}>
@@ -911,6 +950,7 @@ export function DesignEditor(props: DesignEditorProps) {
               ))}
             </div>
           </div>
+          )}
 
           {props.ownDress ? (
             <div className="flex flex-wrap items-center gap-3">

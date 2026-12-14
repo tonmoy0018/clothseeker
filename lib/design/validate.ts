@@ -1,6 +1,8 @@
 import { hasDetail, motifCount } from "@/lib/catalog/decorations";
 import { FINISH_LABEL, finishesFor, type FinishedKind } from "@/lib/catalog/finishes";
-import { GARMENT_TYPES } from "@/lib/catalog/garment-types";
+import { blueprintStyleOptions } from "@/lib/blueprint/blueprint";
+import { blueprintIssues } from "@/lib/blueprint/limits";
+import { GARMENT_TYPES, isBlueprintType } from "@/lib/catalog/garment-types";
 import type { Size } from "@/lib/generated/prisma/enums";
 import { MAX_LAYERS_PER_AREA, MAX_MOTIFS_TOTAL, type DesignLayer, type DesignSpec } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
@@ -119,6 +121,23 @@ export function validateDesignAgainstTemplate(spec: DesignSpec, template: Templa
     if (!groups.some((g) => g === group)) {
       add(`styleOptions.${group}`, `A ${noun} has no ${group} option.`);
     }
+  }
+
+  // A made-to-measure garment carries its blueprint, which must be sewable and agree with the design's
+  // size and style; no other garment has one.
+  if (isBlueprintType(template.garmentType)) {
+    if (!spec.blueprint) {
+      add("blueprint", `Fill in your ${noun}'s fit, style and measurements first.`);
+    } else {
+      for (const issue of blueprintIssues(spec.blueprint)) add(`blueprint.measurements.${issue.field}`, issue.message);
+      if (spec.blueprint.size !== spec.size) add("size", "The size must be the one in your blueprint. Change it there.");
+      const style = blueprintStyleOptions(spec.blueprint);
+      if (groups.some((group) => style[group] !== spec.styleOptions[group])) {
+        add("styleOptions", "The style must be the one in your blueprint. Change it there.");
+      }
+    }
+  } else if (spec.blueprint) {
+    add("blueprint", `A ${noun} isn't made from a blueprint.`);
   }
 
   if (spec.material && !template.materials.options.some((o) => o.id === spec.material)) {

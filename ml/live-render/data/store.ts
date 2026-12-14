@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import { GARMENT_TYPES, type GarmentType } from "@/lib/catalog/garment-types";
+import { primaryAudience, type GarmentType } from "@/lib/catalog/garment-types";
 import { SEED_PRODUCTS } from "@/prisma/seed-data";
 
 // Where LiveRender's training data lives, and its manifests. Outside the repo (it's on iCloud, and the
@@ -62,7 +62,7 @@ export function garments(): { slug: string; type: GarmentType; audience: (typeof
     const photo = path.join(process.cwd(), "prisma", "seed-photos", `${p.slug}.jpg`);
     if (!existsSync(photo)) return [];
     const type = p.garmentType ?? "dress";
-    return [{ slug: p.slug, type, audience: GARMENT_TYPES[type].audience, photo }];
+    return [{ slug: p.slug, type, audience: primaryAudience(type), photo }];
   });
 }
 

@@ -44,7 +44,8 @@ export function ProductFields({ categories, defaults, slugOptional, garmentTypeL
         >
           {GARMENT_TYPE_IDS.map((type) => (
             <option key={type} value={type}>
-              {AUDIENCES[GARMENT_TYPES[type].audience].label}&apos;s {GARMENT_TYPES[type].noun}
+              {GARMENT_TYPES[type].audiences.map((a, i) => `${i === 0 ? AUDIENCES[a].label : AUDIENCES[a].label.toLowerCase()}'s`).join(" & ")} {GARMENT_TYPES[type].noun}
+              {GARMENT_TYPES[type].blueprint && " (made to measure)"}
             </option>
           ))}
         </select>

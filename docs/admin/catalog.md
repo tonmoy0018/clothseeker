@@ -43,6 +43,14 @@ Either way it disappears from the shop immediately. Customers who already ordere
 
 **If someone else saved the template at the same time**, you'll see "Someone else saved this template meanwhile". Reload the page; your unsaved changes are lost.
 
+## The made-to-measure T-shirt
+
+Customers design T-shirts from a blueprint (fit, style, size and their own measurements) at **Design your own T-shirt**. Every one of these designs belongs to one catalogue item, **Made-to-Measure T-shirt** (garment type "Men's & women's T-shirt (made to measure)"). It never appears in the shop's lists and can't be bought as a ready-made item.
+
+- Keep it **Active** with a **live template**, or the "Design your own T-shirt" card disappears.
+- Its template's style options must keep their ids: fit `regular`/`slim`/`oversized`/`cropped`, neckline `crew`/`v-neck`/`scoop`, sleeves `short`/`three-quarter`/`long`, hem `straight`/`curved`. You may change their names and add-on prices; saving refuses any other id.
+- Until garment pictures are added, customers see a drawing of their T-shirt made from their measurements. The order's measurements are in the design's blueprint. A sewing pattern for production is planned for a later part.
+
 ## Notes
 
 - Every change here is recorded in the audit log: who changed what and when. Only field names are stored, never personal data.

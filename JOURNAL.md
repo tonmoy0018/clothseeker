@@ -20,6 +20,14 @@ The major updates to the project: what changed, when, and who did it.
 
 ## Updates
 
+### Design your own T-shirt (made to measure) — 2026-12-14 — <name>
+
+- Customers design a T-shirt from a blueprint: fit, neckline, sleeves, hem, size and six measurements, with a live drawing to scale and plain-language messages for values that can't be sewn. The saved design opens on the design screen for colours, text and decorations.
+- "Design your own T-shirt" on the Men's and Women's sections; DesignSpec v2 stores the blueprint, and the server rechecks it.
+- Log:
+  - 2026-12-14 — Part 1: blueprint form, measurements and limits, outline drawing, saving, docs and tests.
+  - Part 2 (template pictures and masks from the outline, pricing extras, try-on/3D) and Part 3 (sewing pattern PDF and production files) are not started.
+
 ### AI-drawn back for uploaded garments — 2026-12-07 — Md Shihab Uddin
 
 - The back of an uploaded garment is drawn by AI (FLUX.2 klein on Cloudflare) instead of being the front mirrored: the hood seen from behind, no pocket or drawstrings, the same colour bands.

@@ -9,7 +9,7 @@ import { z } from "zod";
 import sharp from "sharp";
 
 import { defaultTemplateConfig } from "@/lib/catalog/default-template";
-import { GARMENT_TYPES, STYLE_GROUP_IDS, styleGroupsOf, type GarmentType, type StyleGroup } from "@/lib/catalog/garment-types";
+import { GARMENT_TYPES, primaryAudience, STYLE_GROUP_IDS, styleGroupsOf, type GarmentType, type StyleGroup } from "@/lib/catalog/garment-types";
 import { analysePhoto } from "@/lib/garment-photo/align";
 import { lengthRatio, SegmentationError, skirtRatio, sleeveStyle, widthAt, type GarmentParts } from "@/lib/garment-photo/segment";
 import { mostUsefulPictures, parseStyleFileName, pictureGroups, styleCombinations, styleFileName, type Side, type StyleChoice } from "@/lib/garment-photo/style-files";
@@ -65,6 +65,7 @@ const MOUNT: Record<GarmentType, string> = {
   dress: "on a cream dress-form mannequin on a thin stand",
   shirt: "on an invisible ghost mannequin",
   panjabi: "on an invisible ghost mannequin",
+  tshirt: "on an invisible ghost mannequin",
 };
 
 /** The product description without phrases about style details (the style choices decide those). */
@@ -81,7 +82,7 @@ function prompt(product: SeedProduct, type: GarmentType, colour: string, side: S
   const info = GARMENT_TYPES[type];
   const details = pictureGroups(type, side).map((g) => WORDS[g]?.[choice[g] ?? ""] ?? choice[g] ?? "");
   return [
-    `Professional e-commerce catalogue photo of a ${info.audience === "men" ? "men's" : "women's"} ${product.name.toLowerCase()} in ${colour.toLowerCase()} colour: ${lookOf(product.description)}.`,
+    `Professional e-commerce catalogue photo of a ${primaryAudience(type) === "men" ? "men's" : "women's"} ${product.name.toLowerCase()} in ${colour.toLowerCase()} colour: ${lookOf(product.description)}.`,
     `This ${info.noun} has ${details.join(", ")}.`,
     `One single ${info.noun} only, ${MOUNT[type]}, ${side === "back" ? "seen from the back" : "full-length front view"}, centred, the whole ${info.noun} visible with space around it,`,
     "plain light grey seamless studio background, soft even lighting, realistic fabric texture. No person, no face, no text, no logo, no watermark.",

@@ -87,6 +87,7 @@ enum GarmentType {
   dress
   shirt
   panjabi
+  tshirt
 }
 
 model Product {

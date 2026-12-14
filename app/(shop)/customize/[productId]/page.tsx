@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { buttonVariants } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/guards";
+import { isBlueprintType, primaryAudience } from "@/lib/catalog/garment-types";
 import { getPrisma } from "@/lib/db";
 import { getDesignForEdit, loadDesignContext } from "@/lib/design/service";
 import { getStorage } from "@/lib/storage/supabase";
@@ -38,6 +40,10 @@ export default async function CustomizePage({ params, searchParams }: PageProps<
   // Only the signed-in customer's own design is ever loaded; anything else starts a fresh design.
   const initialDesign =
     customer && typeof design === "string" ? await getDesignForEdit(db, storage, customer, design, context.template.productId) : null;
+  // A made-to-measure garment is designed from its blueprint: without a saved one, fill in the form first.
+  if (isBlueprintType(context.template.config.garmentType) && !initialDesign?.spec.blueprint) {
+    redirect(`/design/tshirt?for=${primaryAudience(context.template.config.garmentType)}`);
+  }
   // After "start from a description": the AI round already queued for this design, and other good matches.
   const initialAiJobId = initialDesign && typeof job === "string" && z.uuid().safeParse(job).success ? job : null;
   const altIds = typeof alts === "string" ? alts.split(",").filter((id) => z.uuid().safeParse(id).success).slice(0, 2) : [];

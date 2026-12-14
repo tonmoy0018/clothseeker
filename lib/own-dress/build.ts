@@ -12,7 +12,7 @@ import { ownPhotoPicture } from "@/lib/garment-photo/template";
 import type { StorageAdapter } from "@/lib/storage/adapter";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { buildObjectKey } from "@/lib/storage/object-key";
-import type { DesignSpec } from "@/types/design-spec";
+import { DESIGN_SPEC_VERSION, type DesignSpec } from "@/types/design-spec";
 import { parseTemplateConfig, templateConfigSchema, templateImageKeys, templateStyleGroups, type TemplateConfig } from "@/types/template";
 
 // A customer's own dress, made from their photo (decided 2026-11-02): the whole garment is cut out onto
@@ -173,7 +173,7 @@ export async function buildOwnDress(db: PrismaClient, storage: StorageAdapter, i
     });
 
     const spec: DesignSpec = {
-      version: 1,
+      version: DESIGN_SPEC_VERSION,
       productId,
       templateId: templateId.id,
       templateVersion: templateId.version,

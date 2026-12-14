@@ -1,6 +1,6 @@
 import type { StyleGroup } from "@/lib/catalog/garment-types";
 
-// Line drawings for style options (neckline, sleeves, length), shown on the design screen's picture
+// Line drawings for style options (neckline, sleeves, length, fit, hem), shown on the design screen's picture
 // tiles. Pure data: SVG path strings in a 48×48 box, drawn as strokes. Templates can name their options
 // freely, so an option id is matched to a drawing by keywords; anything unknown gets the group's
 // general drawing. An admin-uploaded reference image always takes precedence over these.
@@ -84,6 +84,14 @@ const FITS: Record<string, StyleIcon> = {
   slim: { paths: [shirtFit(9, 10)] },
   regular: { paths: [shirtFit(12, 13)] },
   relaxed: { paths: [shirtFit(15, 16)] },
+  cropped: { paths: ["M 15 8 L 33 8 L 38 12 L 38 30 L 10 30 L 10 12 Z"] },
+};
+
+// ─── hems: the lower part of a T-shirt, with its hem stitching dashed ─────────
+
+const HEMS: Record<string, StyleIcon> = {
+  straight: { paths: ["M 10 8 L 38 8 L 38 38 L 10 38 Z"], dashed: ["M 10 35 L 38 35"] },
+  curved: { paths: ["M 10 8 L 38 8 L 38 32 Q 24 44 10 32 Z"], dashed: ["M 10 29 Q 24 41 38 29"] },
 };
 
 // ─── length of a panjabi or kurta, with a dashed knee line for scale ──────────
@@ -131,6 +139,7 @@ const KEYWORDS: Record<StyleGroup, readonly [RegExp, string][]> = {
     [/classic|point|spread|cutaway|kent/, "classic"],
   ],
   fit: [
+    [/crop/, "cropped"],
     [/slim|tailored|fitted/, "slim"],
     [/relaxed|loose|oversize|boxy/, "relaxed"],
     [/regular|classic|straight/, "regular"],
@@ -139,6 +148,10 @@ const KEYWORDS: Record<StyleGroup, readonly [RegExp, string][]> = {
     [/hip|short/, "hip"],
     [/knee/, "knee"],
     [/long|ankle|full|calf/, "long"],
+  ],
+  hem: [
+    [/curve|shirt-?tail|round/, "curved"],
+    [/straight|flat|square/, "straight"],
   ],
 };
 
@@ -149,6 +162,7 @@ const DRAWINGS: Record<StyleGroup, Record<string, StyleIcon>> = {
   collar: COLLARS,
   fit: FITS,
   length: GARMENT_LENGTHS,
+  hem: HEMS,
 };
 
 /** The general drawing for a group, used on its heading and for options without their own. */
@@ -159,6 +173,7 @@ export const GROUP_ICON: Record<StyleGroup, StyleIcon> = {
   collar: COLLARS.classic ?? { paths: [] },
   fit: FITS.regular ?? { paths: [] },
   length: GARMENT_LENGTHS.knee ?? { paths: [] },
+  hem: HEMS.straight ?? { paths: [] },
 };
 
 export function styleIcon(group: StyleGroup, optionId: string): StyleIcon {

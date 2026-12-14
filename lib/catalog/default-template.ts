@@ -151,6 +151,46 @@ export const DEFAULT_PANJABI_TEMPLATE_CONFIG: TemplateConfig = {
   allowedPatterns: ["stripes"],
 };
 
+/**
+ * Made-to-measure T-shirts (from a blueprint, lib/blueprint): body, sleeves and neckband; a chest area
+ * and one across the back. Its style options are the blueprint's: only these ids are allowed
+ * (types/blueprint.ts), but labels and prices are the team's. Pictures and print areas drawn from each
+ * design's own outline come with the design screen part of the feature.
+ */
+export const DEFAULT_TSHIRT_TEMPLATE_CONFIG: TemplateConfig = {
+  ...DEFAULT_SHIRT_TEMPLATE_CONFIG,
+  garmentType: "tshirt",
+  materials: defaultMaterials("tshirt"),
+  regions: [
+    { id: "body", label: "Body", recolorable: true, masks: {} },
+    { id: "sleeves", label: "Sleeves", recolorable: true, masks: {} },
+    { id: "neckband", label: "Neckband", recolorable: true, masks: {} },
+  ],
+  placementAreas: [
+    { id: "chest", label: "Chest", side: "front", rect: { x: 0.36, y: 0.22, w: 0.28, h: 0.24 }, widthCm: 28, heightCm: 24 },
+    { id: "back", label: "Back", side: "back", rect: { x: 0.32, y: 0.2, w: 0.36, h: 0.36 }, widthCm: 32, heightCm: 34 },
+  ],
+  styleOptions: {
+    fit: [option("regular", "Regular"), option("slim", "Slim"), option("oversized", "Oversized", 15_000), option("cropped", "Cropped", 5_000)],
+    neckline: [option("crew", "Crew"), option("v-neck", "V-neck"), option("scoop", "Scoop")],
+    sleeveLength: [option("short", "Short"), option("three-quarter", "Three-quarter", 8_000), option("long", "Long", 12_000)],
+    hem: [option("straight", "Straight"), option("curved", "Curved")],
+  },
+  allowedColors: [
+    { name: "White", hex: "#F7F7F4" },
+    { name: "Heather Grey", hex: "#B9BBBD" },
+    { name: "Black", hex: "#1B1B1B" },
+    { name: "Navy", hex: "#1F2A44" },
+    { name: "Bottle Green", hex: "#1E4D3B" },
+    { name: "Maroon", hex: "#6E2132" },
+    { name: "Mustard", hex: "#D9A93F" },
+    { name: "Sky Blue", hex: "#A9C8E8" },
+    { name: "Pale Pink", hex: "#EBC9CF" },
+    { name: "Sage", hex: "#9CAF88" },
+  ],
+  allowedPatterns: ["stripes"],
+};
+
 /** The starting template for a garment type. */
 export function defaultTemplateConfig(type: GarmentType): TemplateConfig {
   switch (type) {
@@ -158,7 +198,9 @@ export function defaultTemplateConfig(type: GarmentType): TemplateConfig {
       return DEFAULT_SHIRT_TEMPLATE_CONFIG;
     case "panjabi":
       return DEFAULT_PANJABI_TEMPLATE_CONFIG;
-    default:
+    case "tshirt":
+      return DEFAULT_TSHIRT_TEMPLATE_CONFIG;
+    case "dress":
       return DEFAULT_TEMPLATE_CONFIG;
   }
 }

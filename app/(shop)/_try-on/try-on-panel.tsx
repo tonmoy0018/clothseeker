@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { OFFLINE_MESSAGE, OfflineWatch } from "@/lib/ai/offline";
-import { GARMENT_TYPES } from "@/lib/catalog/garment-types";
+import { primaryAudience } from "@/lib/catalog/garment-types";
 import { fitReport, garmentLengthCm, type TryOnFit } from "@/lib/fit/fit";
 import { girthsFromPhoto, MEASURE_PROBLEM_TEXT, type PhotoMeasure } from "@/lib/fit/measure";
 import { downscalePhoto } from "@/lib/media/client-resize";
@@ -106,7 +106,7 @@ export function TryOnPanel({
   }, [signedIn]);
 
   // Each photo is measured once, on this device, when it's first chosen.
-  const audience = GARMENT_TYPES[garment.type].audience;
+  const audience = primaryAudience(garment.type);
   const measureUrl = photos.find((p) => p.id === photoId)?.url ?? null;
   const measured = photoId !== null && photoId in measures;
   useEffect(() => {

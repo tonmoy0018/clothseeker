@@ -322,6 +322,19 @@ export const SEED_PRODUCTS: readonly SeedProduct[] = [
     priceTaka: 5200,
     customizable: false,
   },
+  {
+    // Made to measure from the customer's blueprint (app/(shop)/design/tshirt): never listed or sold
+    // ready-made. One colour per size: its variants only carry the base price for each size.
+    slug: "made-to-measure-tshirt",
+    name: "Made-to-Measure T-shirt",
+    category: "casual",
+    garmentType: "tshirt",
+    description: "A T-shirt sewn to your blueprint: choose the fit, neckline, sleeves and hem, then adjust every measurement.",
+    colors: [C.white],
+    sizes: ALL_SIZES,
+    priceTaka: 1200,
+    customizable: true,
+  },
 ];
 
 /** The colour an item's catalogue and style photos are made in. */
