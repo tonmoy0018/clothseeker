@@ -1,9 +1,5 @@
 # CLAUDE.md — ClothSeeker (single-brand custom clothing store)
 
-This file is the persistent project contract. Read it before every task. If a request conflicts with it, stop and ask.
-
-@AGENTS.md
-
 ## Project
 
 An academic but realistic online custom-clothing store for **one company: ClothSeeker**. ClothSeeker designs, makes and ships every garment itself. There are no third-party sellers, it is **not a marketplace**, and there is no store/seller concept anywhere in the data model.
