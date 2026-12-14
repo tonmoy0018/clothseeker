@@ -20,6 +20,8 @@ export type SpecSheetData = {
   parts: { region: string; color: string; pattern: string | null }[];
   styleOptions: { group: string; option: string }[];
   layers: { area: string; description: string }[];
+  /** A made-to-measure garment: its blueprint (style and measurements), to cut from its sewing pattern. */
+  blueprint: { label: string; value: string }[] | null;
   printFiles: StoredPrintFile[];
   previewPng: Buffer | null;
   referencePng: Buffer | null;
@@ -130,6 +132,10 @@ export async function buildSpecSheet(data: SpecSheetData): Promise<Uint8Array> {
   if (data.styleOptions.length > 0) {
     right.heading("Style options");
     for (const s of data.styleOptions) right.row(s.group, s.option);
+  }
+  if (data.blueprint) {
+    right.heading("Made to measure (see the sewing pattern)");
+    for (const b of data.blueprint) right.row(b.label, b.value);
   }
   if (data.parts.length > 0) {
     right.heading("Colours per part");

@@ -29,4 +29,6 @@ Browser tests reach the tabs through `openDesignTab()` and fabrics through `choo
 3. **Size and measurements:** XS–XXL, then a slider and a typed value (one decimal) for each of the six measurements, within `measurementLimits`. Changing size, fit or cut refills every measurement from the size chart (with a note); changing sleeves refills only the sleeve length. Problems from `blueprintIssues` show under the measurement they concern.
 4. **Check:** the labelled technical drawing (front and back, measurements in cm) and a summary. **Continue to design** saves (`saveBlueprintAction` → `saveBlueprintDesign`) and opens the design screen; **Save blueprint** saves and stays.
 
+Once ordered, the team gets a sewing pattern cut from the same outline (`lib/blueprint/pattern.ts`, [production.md](production.md#documents)); nothing on the design screen changes for it.
+
 The live drawing (`components/shop/tshirt-drawing.tsx`) comes first on phones and stays beside the form on wide screens.

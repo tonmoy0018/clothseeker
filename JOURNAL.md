@@ -27,7 +27,7 @@ The major updates to the project: what changed, when, and who did it.
 - Log:
   - 2026-12-14 — Part 1: blueprint form, measurements and limits, outline drawing, saving, docs and tests.
   - 2026-12-14 — Part 2: the design screen, previews, print files, try-on and 3D draw each T-shirt from its blueprint (pictures, masks and print areas, sleeves included); fit, sleeve and custom-measurement extras; instant ordering.
-  - Part 3 (sewing pattern PDF and production files) is not started.
+  - 2026-12-14 — Part 3: a true-scale sewing pattern PDF for the team (front, back, sleeves and neckband with seam allowances, grain lines, notches, measurements and a 5 cm check square; tiled on A4 plus one full-size page), placement pages per piece and finish, and the spec sheet lists the blueprint; seam lengths tested to match for every blueprint.
 
 ### AI-drawn back for uploaded garments — 2026-12-07 — Md Shihab Uddin
 

@@ -71,7 +71,8 @@ function sleeveWidthCm(chestCm: number, fit: TshirtFit): number {
   return chestCm * (fit === "oversized" ? 0.21 : 0.19);
 }
 
-type Frame = {
+/** The drawing's key points (wearer's-left side; the right side mirrors them). The sewing pattern drafts from these too. */
+export type Frame = {
   neck: Point; // wearer's-left highest shoulder point (beside the neck)
   shoulder: Point; // wearer's-left shoulder point
   underarm: Point; // wearer's-left underarm
@@ -81,7 +82,7 @@ type Frame = {
   hemCentreY: number;
 };
 
-function frame(blueprint: Blueprint): Frame {
+export function outlineFrame(blueprint: Blueprint): Frame {
   const m = blueprint.measurements;
   const slope = shoulderSlopeCm(blueprint.fit);
   const depth = armholeDepthCm(m.chestCm, blueprint.fit);
@@ -133,9 +134,10 @@ function bodyPath(blueprint: Blueprint, f: Frame, view: "front" | "back"): Path 
   ];
 }
 
-type SleeveGeometry = { top: Point; cuffTop: Point; cuffBottom: Point; direction: Point };
+/** The wearer's-left sleeve as drawn: its fold from `top` along `direction` to the cuff, and the cuff's far corner. */
+export type SleeveGeometry = { top: Point; cuffTop: Point; cuffBottom: Point; direction: Point };
 
-function sleeveGeometry(blueprint: Blueprint, f: Frame): SleeveGeometry {
+export function sleeveGeometry(blueprint: Blueprint, f: Frame): SleeveGeometry {
   const angle = (SLEEVE_ANGLE[blueprint.sleeves] * Math.PI) / 180;
   const direction = { x: Math.cos(angle), y: Math.sin(angle) };
   const length = blueprint.measurements.sleeveCm;
@@ -151,7 +153,7 @@ function sleevePath(f: Frame, s: SleeveGeometry, flip: (pt: Point) => Point): Pa
 }
 
 /** The neckband seam: the neckline moved out along the shoulders by the band's width. */
-function neckbandPath(blueprint: Blueprint, f: Frame, view: "front" | "back"): Path {
+export function neckbandPath(blueprint: Blueprint, f: Frame, view: "front" | "back"): Path {
   const along = { x: f.shoulder.x - f.neck.x, y: f.shoulder.y - f.neck.y };
   const size = Math.hypot(along.x, along.y) || 1;
   const start = p(f.neck.x + (NECKBAND_CM * along.x) / size, f.neck.y + (NECKBAND_CM * along.y) / size);
@@ -222,7 +224,7 @@ function dimensions(blueprint: Blueprint, f: Frame, s: SleeveGeometry): Dimensio
 
 /** The front and back drawing of a blueprint, with its labelled measurements. */
 export function tshirtOutline(blueprint: Blueprint): TshirtOutline {
-  const f = frame(blueprint);
+  const f = outlineFrame(blueprint);
   const s = sleeveGeometry(blueprint, f);
   const front = view(blueprint, f, s, "front");
   const back = view(blueprint, f, s, "back");

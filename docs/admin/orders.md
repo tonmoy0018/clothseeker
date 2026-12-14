@@ -14,9 +14,23 @@ Open **Admin → Orders**. The tabs follow the work:
 
 - **Spec sheet (PDF):** print it for the workshop. It has everything needed to make the garment and a QR code back to the order, but no customer contact details. [screenshot: spec sheet]
 - **Print file:** the 300 DPI transparent PNG for each placement area.
+- **Sewing pattern (PDF):** only on made-to-measure T-shirts. See [Sewing a made-to-measure T-shirt](#sewing-a-made-to-measure-t-shirt).
 - **Shipping label (PDF):** appears once shipped. It's a placeholder for the courier's real label.
 - **Payment:** shows refunds (item and, when nothing is left to deliver, the delivery fee).
 - **Timeline:** every step with who did it (customer, system, admin, courier).
+
+## Sewing a made-to-measure T-shirt
+
+A T-shirt the customer designed from a blueprint has a **Sewing pattern (PDF)** link beside its spec sheet. The spec sheet lists the blueprint (cut, fit, style, size and the six measurements); the pattern is cut to them.
+
+1. **Page 1** is the cover: the blueprint, the pieces to cut (front, back, left and right sleeve, neckband), the sewing steps, a page map and a 5 cm check square.
+2. **Print at 100%** (actual size, no "fit to page"). Measure the check square: if it isn't 5 cm, print again at 100%. The first tile has another square.
+3. **The tiles** (A1, A2, … B1, …) cover the whole pattern on A4. Trim each along its red frame, lay them out as in the page map (each page names its neighbours) and tape them edge to edge.
+4. **The full-size page** after the tiles is the same pattern on one sheet, for a plotter or a print shop.
+5. **Reading a piece:** solid line = cut, dashed = stitch. Seam allowance is 1 cm, 2.5 cm on the hem and cuffs, already included. The arrow is the grain line (along the fabric's length). The mark at the top of each sleeve goes to the shoulder seam. The neckband is cut in rib, folded along its dashed centre line, and stretched onto the neckline.
+6. **Placement pages** come last: one per piece and finish (print, embroidery, sequins), with the piece's outline and its artwork at true size. Lay one over the cut piece, matching the outline, to place the print or embroidery. The print files themselves are still the source for printing.
+
+The pattern has no customer contact details.
 
 ## Good to know
 

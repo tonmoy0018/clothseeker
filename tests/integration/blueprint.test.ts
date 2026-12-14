@@ -13,6 +13,10 @@ import { DEFAULT_TSHIRT_TEMPLATE_CONFIG } from "@/lib/catalog/default-template";
 import { SIZE_ORDER } from "@/lib/catalog/size-chart";
 import { addDesignToCart, DesignError, getDesignForEdit, saveBlueprintDesign, saveDesign } from "@/lib/design/service";
 import { placeOrder } from "@/lib/orders/checkout";
+import { patternData } from "@/lib/production/pattern-data";
+import { buildPatternPdf } from "@/lib/production/pdf/pattern";
+import { getAdminOrder } from "@/lib/production/queries";
+import { blueprintRows, specSheetData } from "@/lib/production/spec-data";
 import { parsePrintFiles } from "@/lib/orders/print-files";
 import { MockPaymentProvider } from "@/lib/payments/mock";
 import { PREVIEW_WIDTH } from "@/lib/renderer/render";
@@ -24,6 +28,8 @@ import { BUCKETS } from "@/lib/storage/buckets";
 import { MemoryStorageAdapter } from "@/lib/storage/memory";
 import type { Blueprint } from "@/types/blueprint";
 import { parseDesignSpec, type DesignLayer } from "@/types/design-spec";
+
+import { pdfText } from "../fixtures/pdf-text";
 
 import { createProduct, createUser, db, resetDatabaseBeforeEach } from "./helpers";
 
@@ -223,6 +229,40 @@ describe("the T-shirt drawn from its blueprint", () => {
     const files = parsePrintFiles(item.printFiles);
     expect(files.map((f) => [f.areaId, f.widthCm, f.heightCm])).toEqual([["left-sleeve", sleeve?.widthCm, sleeve?.heightCm]]);
     expect(files.every((f) => storage.has(BUCKETS.designAssets, f.key))).toBe(true);
+  });
+
+  it("gives the team a sewing pattern with each piece's placement file, and a spec sheet listing the blueprint, without contact details", async () => {
+    await tshirtProduct();
+    const customer = await createUser();
+    const admin = await createUser("ADMIN");
+    const input = blueprint();
+    const saved = await decorated(customer, input);
+    await addDesignToCart(db, storage, customer, saved.designId);
+    const placed = await placeOrder(db, storage, provider, customer, { idempotencyKey: randomUUID(), zone: "INSIDE_DHAKA", address: ADDRESS }, { returnUrlFor: (id) => `/account/orders/${id}` });
+
+    const order = await getAdminOrder(db, admin, placed.orderId);
+    const item = order?.items[0];
+    if (!order || !item) throw new Error("no order");
+    const data = await patternData(db, storage, order, item);
+    if (!data) throw new Error("no pattern");
+    expect(data.blueprint).toEqual(input);
+    expect(data.areas.map((a) => a.id)).toEqual(blueprintAreas(input).map((a) => a.id));
+    expect(data.items).toEqual([expect.objectContaining({ areaId: "left-sleeve", label: '"TEAM"', finish: "print" })]);
+    expect(data.placementFiles.map((f) => [f.areaId, f.finish])).toEqual([["left-sleeve", "print"]]);
+
+    const pdf = pdfText(await buildPatternPdf(data));
+    expect(pdf).toContain("LEFT SLEEVE");
+    expect(pdf).toContain("Left sleeve - print placement");
+    for (const secret of [ADDRESS.name, ADDRESS.phone, ADDRESS.line1, "@example.test"]) expect(pdf).not.toContain(secret);
+
+    const sheet = await specSheetData(db, storage, order, item, "https://example.test/admin");
+    expect(sheet.blueprint).toEqual(blueprintRows(input));
+    expect(sheet.printFiles.map((f) => f.label)).toEqual([expect.stringMatching(/^Left sleeve piece: /)]);
+
+    // Not a blueprint design: no pattern.
+    const { blueprint: _dropped, ...plain } = parseDesignSpec(item.designSpec);
+    expect(_dropped).toEqual(input);
+    expect(await patternData(db, storage, order, { ...item, designSpec: plain })).toBeNull();
   });
 });
 

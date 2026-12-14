@@ -17,4 +17,6 @@ On the design screen your T-shirt is drawn to your measurements: choose colours 
 
 **Price:** your size's price, plus extras for the oversized or cropped fit and three-quarter or long sleeves, and a small charge for each measurement you change by more than about a size. It's made to order straight away; no quote needed.
 
+**How it's made:** we cut your T-shirt from its own sewing pattern, drawn from your measurements, and place your text and decorations on each piece before it's sewn. The workshop sees your design and measurements, never your contact details.
+
 To change the measurements later, open the design and choose **Edit blueprint**. Save your design first: changes you haven't saved on the design screen are not kept.
