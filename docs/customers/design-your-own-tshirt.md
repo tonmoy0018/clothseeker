@@ -13,7 +13,7 @@ Have a T-shirt made to your own measurements.
 5. If a value can't be sewn, or doesn't fit with the others, a message under it says what to change. **Reset to the size chart** puts every measurement back.
 6. **Check** the drawing, then choose **Continue to design** to pick colours and add text or decorations, or **Save blueprint** to come back later. Your T-shirt is in **My designs**.
 
-On the design screen your T-shirt is drawn to your measurements: choose colours and patterns for the body, sleeves and neckband, a fabric, and add text or decorations on the chest, the whole front, either sleeve or the back. Try it on or see it in 3D like any other garment.
+On the design screen your T-shirt is drawn to your measurements: choose colours and patterns for the body, sleeves and neckband, a fabric, and add text or decorations on the chest, the whole front, either sleeve or the back. Try it on like any other garment.
 
 **Price:** your size's price, plus extras for the oversized or cropped fit and three-quarter or long sleeves, and a small charge for each measurement you change by more than about a size. It's made to order straight away; no quote needed.
 

@@ -1,6 +1,8 @@
 # 3D view
 
-"3D view" sits beside "Live mirror" on product pages and on the design screen (and in its tool rail). It shows the garment as a 3D model the customer can turn and zoom: a ready-made item, or their design as it is in the editor. Added 2026-11-15.
+**Not offered in the shop since 2026-12-15:** the "3D view" buttons were removed from product pages and the design screen at the owner's request. The viewer (`app/(shop)/_model-3d/`), the `GARMENT_MODEL` jobs and the providers below are kept unused; to bring it back, put `Garment3dView` behind a button again in `design-editor.tsx` and `try-on-button.tsx`.
+
+It used to sit beside "Live mirror" on product pages and on the design screen (and in its tool rail). It shows the garment as a 3D model the customer can turn and zoom: a ready-made item, or their design as it is in the editor. Added 2026-11-15.
 
 It's a quick AI guess from one front picture, and it says so: the front follows the garment, the back and sides are invented.
 
