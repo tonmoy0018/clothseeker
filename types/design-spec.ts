@@ -9,15 +9,19 @@ import { PATTERN_IDS } from "@/lib/catalog/patterns";
 import { Size } from "@/lib/generated/prisma/enums";
 import { isSafeObjectKey } from "@/lib/storage/object-key";
 
+import { blueprintSchema } from "./blueprint";
+
 // DesignSpec: everything needed to price, render and produce a customer's custom garment.
 //
 // Stored as JSON in Design.spec and snapshotted onto OrderItem.designSpec. Never trusted from the
 // client: the server re-parses it AND revalidates it against the live template
 // (lib/design/validate.ts) before saving, pricing or ordering.
 //
-// Versioned: read stored specs through parseDesignSpec(). To change the shape, add a version.
+// Versioned: read stored specs through parseDesignSpec(), which upgrades older versions. To change the
+// shape, add a version and an upgrade step.
+// v1 → v2 (2026-12-14): optional `blueprint`, the made-to-measure T-shirt's fit, style and measurements.
 
-export const DESIGN_SPEC_VERSION = 1;
+export const DESIGN_SPEC_VERSION = 2;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
 const hex = z
@@ -146,6 +150,11 @@ export const designSpecSchema = z.object({
   zones: z.array(designZoneSchema).max(MAX_ZONES, `A design can have at most ${MAX_ZONES} custom areas`).optional(),
   startedFrom: z.enum(["shop", "photo", "description"]),
   referencePhotoKey: storageKey.optional(),
+  /**
+   * A made-to-measure garment's blueprint (types/blueprint.ts): present exactly when the template's garment
+   * type is made from one. Its size and style choices are the design's (the server copies them).
+   */
+  blueprint: blueprintSchema.optional(),
 });
 
 export type DesignSpec = z.infer<typeof designSpecSchema>;
@@ -162,8 +171,11 @@ export function parseDesignSpec(raw: unknown): DesignSpec {
   if (!version.success) {
     throw new DesignSpecError("Design has no version");
   }
-  if (version.data.version !== DESIGN_SPEC_VERSION) {
-    throw new DesignSpecError(`Unsupported design version ${version.data.version}`);
+  const v = version.data.version;
+  if (v < 1 || v > DESIGN_SPEC_VERSION) {
+    throw new DesignSpecError(`Unsupported design version ${v}`);
   }
-  return designSpecSchema.parse(raw);
+  // v1 → v2: the same shape without a blueprint.
+  const candidate = v === 1 ? { ...z.looseObject({}).parse(raw), version: 2 } : raw;
+  return designSpecSchema.parse(candidate);
 }

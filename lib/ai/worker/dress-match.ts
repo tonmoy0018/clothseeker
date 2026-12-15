@@ -1,4 +1,5 @@
 import { styleOptionsFor, templateStyleGroups } from "@/types/template";
+import { BLUEPRINT_TYPES } from "@/lib/catalog/garment-types";
 import { loadDesignContext, type DesignContext } from "@/lib/design/service";
 import { ImageValidationError, processImage } from "@/lib/media/process-image";
 import { buildOwnDress, OwnDressError, removeOwnDress } from "@/lib/own-dress/build";
@@ -29,7 +30,8 @@ const MAX_CANDIDATES = 40;
 
 async function loadCandidates(deps: AiWorkerDeps, aiOnly: boolean): Promise<{ candidates: DressCandidate[]; contexts: Map<string, DesignContext> }> {
   const products = await deps.db.product.findMany({
-    where: { status: "ACTIVE", template: { isActive: true, ...(aiOnly ? { aiEnabled: true } : {}) } },
+    // A made-to-measure garment starts from its blueprint form, never from a matched photo or description.
+    where: { status: "ACTIVE", garmentType: { notIn: [...BLUEPRINT_TYPES] }, template: { isActive: true, ...(aiOnly ? { aiEnabled: true } : {}) } },
     orderBy: { name: "asc" },
     take: MAX_CANDIDATES,
     select: { id: true, name: true, description: true, category: { select: { name: true } } },

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { assertCustomer, type Actor } from "@/lib/auth/policy";
+import { isBlueprintType } from "@/lib/catalog/garment-types";
+import { templateForDesign } from "@/lib/blueprint/template";
 import { checkSavedDesignForOrder, DesignError, loadDesignContext, type OrderableDesign } from "@/lib/design/service";
 import { canAcceptQuote } from "@/lib/quotes/rules";
 import { parseDesignSpec, type DesignSpec } from "@/types/design-spec";
@@ -93,7 +95,7 @@ async function loadCheckoutLines(db: PrismaClient, storage: StorageAdapter, cust
           priceMinor: true,
           stock: true,
           isActive: true,
-          product: { select: { name: true, status: true } },
+          product: { select: { name: true, status: true, garmentType: true } },
         },
       },
     },
@@ -106,7 +108,7 @@ async function loadCheckoutLines(db: PrismaClient, storage: StorageAdapter, cust
   for (const item of items) {
     if (item.kind === "READY_MADE") {
       const v = item.variant;
-      if (!v || !v.isActive || v.product.status !== "ACTIVE") {
+      if (!v || !v.isActive || v.product.status !== "ACTIVE" || isBlueprintType(v.product.garmentType)) {
         throw new OrderError("CART_CHANGED", "An item in your cart is no longer available. Please review your cart.");
       }
       if (v.stock < item.quantity) {
@@ -154,7 +156,7 @@ async function loadCheckoutLines(db: PrismaClient, storage: StorageAdapter, cust
         designId: quote.designId,
         productName: quote.design.product.name,
         spec,
-        template: { config: context.template.config },
+        template: { config: templateForDesign(context.template.config, spec) },
         unitPriceMinor: quote.priceMinor,
         quantity: 1,
       });

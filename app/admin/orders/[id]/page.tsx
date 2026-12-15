@@ -17,6 +17,7 @@ import { ITEM_STATUS_LABEL, ORDER_STATUS_LABEL, statusLabel } from "@/lib/orders
 import { getAdminOrder, type AdminOrder } from "@/lib/production/queries";
 import { BUCKETS } from "@/lib/storage/buckets";
 import { getStorage } from "@/lib/storage/supabase";
+import { designSpecSchema } from "@/types/design-spec";
 
 import {
   acceptAction,
@@ -204,6 +205,11 @@ function ItemCard({ order, item, designUrls, qcUrls }: { order: AdminOrder; item
               <a href={`/admin/orders/${order.id}/items/${item.id}/spec-sheet`} target="_blank" rel="noopener" className="underline underline-offset-4">
                 Spec sheet (PDF)
               </a>
+              {designSpecSchema.safeParse(item.designSpec).data?.blueprint && (
+                <a href={`/admin/orders/${order.id}/items/${item.id}/pattern`} target="_blank" rel="noopener" className="underline underline-offset-4" data-testid="pattern-link">
+                  Sewing pattern (PDF)
+                </a>
+              )}
               {item.printFiles.map((f) => {
                 const url = designUrls.get(f.key);
                 return url ? (

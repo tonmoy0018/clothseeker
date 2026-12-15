@@ -4,6 +4,7 @@ import { styleOptionsFor, templateStyleGroups, type TemplateConfig } from "@/typ
 
 import { FINISH_LABEL, FINISH_IDS } from "@/lib/catalog/finishes";
 import { MATERIALS } from "@/lib/catalog/materials";
+import { changedMeasurements } from "@/lib/blueprint/measurements";
 
 import { isCutoutKey, layerMotifs } from "./validate";
 
@@ -41,6 +42,12 @@ export function priceDesign(spec: DesignSpec, template: TemplateConfig, basePric
     if (option.addOnPriceMinor > 0) {
       lines.push({ label: `${STYLE_GROUP_LABEL[group]}: ${option.label}`, amountMinor: option.addOnPriceMinor });
     }
+  }
+
+  // A made-to-measure garment: each measurement cut more than a size step away from the size chart.
+  if (spec.blueprint) {
+    const changed = countLine("Custom measurement", changedMeasurements(spec.blueprint).length, template.addOns.measurementMinor ?? 0);
+    if (changed) lines.push(changed);
   }
 
   // A fabric other than the garment's own costs its extra price.

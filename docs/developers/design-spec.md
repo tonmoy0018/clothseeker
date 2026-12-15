@@ -2,9 +2,9 @@
 
 A **DesignSpec** describes one customer's custom dress. It's stored as JSON in `Design.spec`, snapshotted onto `OrderItem.designSpec` at checkout (Phase 4), and rendered into previews and print files.
 
-Schema: [`types/design-spec.ts`](../../types/design-spec.ts) (Zod; TypeScript types are inferred from it). It's versioned: read stored specs with `parseDesignSpec()`.
+Schema: [`types/design-spec.ts`](../../types/design-spec.ts) (Zod; TypeScript types are inferred from it). It's versioned (`DESIGN_SPEC_VERSION`, now 2): read stored specs with `parseDesignSpec()`, which upgrades older versions. Version 1 → 2 (2026-12-14) added the optional `blueprint`; a v1 spec reads unchanged with `version: 2`. Code that builds specs uses `DESIGN_SPEC_VERSION`, never a literal.
 
-## Shape (version 1)
+## Shape (version 2)
 
 | Field | Meaning |
 |---|---|
@@ -16,6 +16,7 @@ Schema: [`types/design-spec.ts`](../../types/design-spec.ts) (Zod; TypeScript ty
 | `layers` | Ordered bottom-to-top; each sits inside one placement area (see below) |
 | `startedFrom` | `shop`, `photo` or `description` (photo/description starts arrive in Phase 7) |
 | `referencePhotoKey` | Optional reference dress photo (Phase 7) |
+| `blueprint` | Only for made-to-measure garments (the T-shirt): the customer's fit, style, size and six measurements. See [Blueprint](#blueprint-made-to-measure-t-shirt) |
 
 ### Layers
 
@@ -51,14 +52,47 @@ The browser builds a spec, but the server **always**:
 | **Layers stay inside their area, including after rotation** (checked in centimetres, ±0.05 cm) | "An item sticks out of “Front chest”…" |
 | Image layers reference **the design owner's own** files (`{customerId}/uploads/`, `ai/` or `cutouts/`) | "That image isn't one of your uploads." |
 | No duplicate layer ids; ≤ 12 layers per area | |
+| A made-to-measure garment has a sewable blueprint; no other garment has one | "Fill in your T-shirt's fit, style and measurements first." / any `blueprintIssues` message, at `blueprint.measurements.<field>` |
 | A finish suits the item and the garment offers it | "This item can't be made with sequins." / "Embroidery isn't available on this dress." |
+
+## Blueprint (made-to-measure T-shirt)
+
+Schema: [`types/blueprint.ts`](../../types/blueprint.ts). A garment type with `blueprint: true` in [`lib/catalog/garment-types.ts`](../../lib/catalog/garment-types.ts) (today only `tshirt`) is made from one.
+
+| Field | Values |
+|---|---|
+| `garment` | `"tshirt"` |
+| `cut` | `men` or `women`: which size chart the measurements start from |
+| `fit` | `regular`, `slim`, `oversized`, `cropped` |
+| `neckline` | `crew`, `v-neck`, `scoop` |
+| `sleeves` | `short`, `three-quarter`, `long` |
+| `hem` | `straight`, `curved` |
+| `size` | XS–XXL |
+| `measurements` | `chestCm`, `lengthCm`, `shoulderCm`, `sleeveCm`, `neckCm`, `hemCm`: garment measurements in cm, one decimal. Chest and hem are all the way around; shoulder and neck are across |
+
+**The blueprint is the source of truth.** `checkDesign` in `lib/design/service.ts` copies its `size` and its choices into the spec's `size` and `styleOptions` (`blueprintStyleOptions`: `fit`, `neckline`, `sleeveLength` = sleeves, `hem`) before validating, so the two can't disagree. The T-shirt template's style option ids must be the blueprint's own (`TSHIRT_STYLE_IDS`; the template schema refuses others).
+
+Pure modules in [`lib/blueprint/`](../../lib/blueprint):
+
+- `measurements.ts`: `measurementsFor(size, fit, cut, sleeves)`, the starting measurements from the T-shirt size chart (`TSHIRT_SIZE_CHART` in `lib/catalog/size-chart.ts`) plus the fit's ease, shoulder, length and hem changes.
+- `limits.ts`: `measurementLimits` (the slider ranges, which depend on the fit and sleeves) and `blueprintIssues`, the customer-friendly problems: out-of-range values first, then cross-checks (neck too wide for the shoulders, shoulders too wide or too narrow for the chest, an oversized hem narrower than the chest, hem far from the chest, too short for the armholes). At most one message per measurement. The form, `validate.ts` and `saveBlueprintDesign` all use it.
+- `outline.ts`: `tshirtOutline(blueprint)`, the deterministic front and back outline in cm (body, sleeves, neckband, stitching lines) and its dimension lines, rounded to 0.01 cm. `tests/unit/blueprint.test.ts` pins a hash of it.
+- `template.ts`: `blueprintTemplate(config, blueprint)`, the stored T-shirt template made into the blueprint's own: its pictures and region masks (body, sleeves, neckband) named by **blueprint keys** (`blueprint/<side>-<layer>/<code>.png`, the code encoding the whole blueprint: `blueprintCode`/`parseBlueprintCode`), no style pictures, multiply recolouring, and print areas drawn from the outline (`blueprintAreas`: Chest, Whole front, Left sleeve, Right sleeve, Whole back; ids stable so items stay put when measurements change, the stored template's labels kept). `templateForDesign(config, spec)` picks it for a design with a blueprint.
+- `picture.ts`: `blueprintPictureSvg`, each picture as SVG (the garment near-white with soft shading, each mask from the same shapes, never overlapping). The renderer's `storageAssets` draws a blueprint key with sharp instead of reading storage; the design screen gets them as SVG data URLs (`withBlueprintPictureUrls`). See [rendering.md](rendering.md#blueprint-t-shirts-drawn-per-design).
+
+- `pattern.ts`: the sewing pattern (`tshirtPattern(blueprint)`): front, back, left and right sleeve and neckband pieces, each with its seam edges, stitch line, cut line (1 cm seam allowance, 2.5 cm on hem and cuffs; mitred corners, bevelled when sharp), grain line, centre line and notches. Body pieces use the outline's own body and neckband seam; sleeves are the outline's sleeve rotated so the shoulder line runs down the middle, front half on the left (the right sleeve is the left's mirror). The neckband is 85% of the neckline (`NECKBAND_RATIO`), folded. `layoutPattern` places them for printing, `patternTiles` cuts that into A4 tiles, and `areaPlacements` maps each print area onto its piece. **Pieces must sew together:** `tests/unit/pattern.test.ts` checks, for every cut, fit, style and size, that shoulder, side, armhole/sleeve-cap and underarm seams match in length.
+
+`checkDesign` swaps in the blueprint's own template, so validation (items must fit the areas drawn for these measurements), the price, previews, print files, try-on and the 3D view all use it.
+
+Saving goes through `saveBlueprintDesign(db, storage, actor, { designId?, blueprint })`, which re-parses and re-checks the blueprint, finds the made-to-measure product (`findBlueprintProduct`), keeps the colours and layers of the design it replaces (owner-scoped), and saves through `saveDesign`.
 
 ## Pricing
 
 `priceDesign(spec, template, basePriceMinor)` returns line items:
 
 - **Base:** the cheapest active ready-made variant of the dress in the chosen size (`basePriceForSize`).
-- **Style options:** each chosen option's add-on, if any.
+- **Style options:** each chosen option's add-on, if any. For the T-shirt these are the fit (oversized, cropped) and sleeve (three-quarter, long) extras.
+- **Custom measurements** (blueprint T-shirts): `addOns.measurementMinor` × each measurement moved more than a size step from the chosen size's on the size chart (`changedMeasurements`: further than the gap to the neighbouring sizes, at least 1 cm), "Custom measurement × 2". The order is instant: values within the limits are always made, never sent to a quote; values outside them can't be saved.
 - **Fabric:** a fabric other than the garment's own costs its `addOnPriceMinor` ("Fabric: Silk").
 - **Pattern:** `addOns.patternMinor` × the number of patterned parts.
 - **Finishes:** an embroidered or sequinned item costs `finishes.embroidery` / `finishes.sequins` per item (per motif in a border: "Embroidery × 5") **instead of** its print price.

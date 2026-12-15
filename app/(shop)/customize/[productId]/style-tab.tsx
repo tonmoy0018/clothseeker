@@ -26,6 +26,7 @@ const PHOTO_WINDOW: Record<StyleGroup, { width: number; top: number } | null> = 
   fit: { width: 0.75, top: 0.04 },
   dressLength: null,
   length: null,
+  hem: { width: 0.8, top: 0.38 },
 };
 
 /** Garment photos are 900×1170; tiles are square. */

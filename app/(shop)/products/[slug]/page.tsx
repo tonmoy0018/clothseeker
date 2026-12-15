@@ -1,13 +1,13 @@
 import { ChevronRight, LogIn, Palette, Scissors, ShieldCheck, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
 import { signCatalogImages } from "@/lib/catalog/images";
-import { AUDIENCES, GARMENT_TYPES } from "@/lib/catalog/garment-types";
+import { AUDIENCES, GARMENT_TYPES, isBlueprintType, primaryAudience } from "@/lib/catalog/garment-types";
 import { SIZE_ORDER, sizeChartFor } from "@/lib/catalog/size-chart";
 import { getPrisma } from "@/lib/db";
 import { DISPUTE_WINDOW_DAYS } from "@/lib/disputes/rules";
@@ -31,6 +31,10 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
   if (!product) {
     notFound();
   }
+  // A made-to-measure T-shirt isn't sold ready-made: it starts from its blueprint form.
+  if (isBlueprintType(product.garmentType)) {
+    redirect(`/design/tshirt?for=${primaryAudience(product.garmentType)}`);
+  }
 
   const sizes = SIZE_ORDER.filter((s) => product.variants.some((v) => v.size === s));
   const colors = [...new Map(product.variants.map((v) => [v.colorName, { name: v.colorName, hex: v.colorHex }])).values()];
@@ -50,8 +54,8 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
   return (
     <div className="flex flex-col gap-12">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Link href={`/products?for=${garment.audience}`} className="hover:text-foreground">
-          {AUDIENCES[garment.audience].label}
+        <Link href={`/products?for=${primaryAudience(product.garmentType)}`} className="hover:text-foreground">
+          {AUDIENCES[primaryAudience(product.garmentType)].label}
         </Link>
         <ChevronRight className="size-3.5" aria-hidden />
         <Link href={`/products?category=${product.category.slug}`} className="hover:text-foreground">

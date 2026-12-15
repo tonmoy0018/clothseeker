@@ -2,11 +2,13 @@ import { z } from "zod";
 
 import { DECORATION_IDS } from "@/lib/catalog/decorations";
 import { DEFAULT_FINISH_PRICES } from "@/lib/catalog/finishes";
-import { GARMENT_TYPE_IDS, GARMENT_TYPES, STYLE_GROUP_IDS, STYLE_GROUP_LABEL, styleGroupsOf, type StyleGroup } from "@/lib/catalog/garment-types";
+import { GARMENT_TYPE_IDS, GARMENT_TYPES, STYLE_GROUP_IDS, STYLE_GROUP_LABEL, styleGroupsOf, type GarmentType, type StyleGroup } from "@/lib/catalog/garment-types";
 import { FONT_IDS } from "@/lib/catalog/fonts";
 import { defaultMaterials, MATERIAL_IDS } from "@/lib/catalog/materials";
 import { PATTERN_IDS } from "@/lib/catalog/patterns";
 import { isSafeObjectKey } from "@/lib/storage/object-key";
+
+import { TSHIRT_STYLE_IDS } from "./blueprint";
 
 // Customization rules attached to a product (CustomizationTemplate.config).
 //
@@ -113,6 +115,12 @@ export const styleVariantSchema = z.object({
 });
 
 export const MAX_STYLE_VARIANTS = 256;
+
+/**
+ * Option ids a garment made from a blueprint may offer per style group: the ones its drawing knows
+ * (types/blueprint.ts). Other garment types name their options freely.
+ */
+const BLUEPRINT_STYLE_IDS: Partial<Record<GarmentType, Partial<Record<StyleGroup, readonly string[]>>>> = { tshirt: TSHIRT_STYLE_IDS };
 export const MAX_PLACEMENT_AREAS = 8;
 
 export const templateConfigSchema = z
@@ -136,6 +144,11 @@ export const templateConfigSchema = z
       imageMinor: priceMinor,
       patternMinor: priceMinor,
       decorationMinor: priceMinor,
+      /**
+       * Made-to-measure garments (a blueprint T-shirt): the price of each measurement moved more than a
+       * size step from the chosen size's. Optional (no version bump): absent means no charge.
+       */
+      measurementMinor: priceMinor.optional(),
     }),
     /**
      * Price per item (per motif in a border) of each finish besides print, or null when this garment
@@ -177,6 +190,11 @@ export const templateConfigSchema = z
         ctx.addIssue({ code: "custom", path: ["styleOptions", group], message: `Add the ${STYLE_GROUP_LABEL[group].toLowerCase()} options` });
       } else {
         reportDuplicates(options.map((o) => o.id), ["styleOptions", group], "option ids");
+        const known = BLUEPRINT_STYLE_IDS[config.garmentType]?.[group];
+        const unknown = known ? options.filter((o) => !known.includes(o.id)).map((o) => o.id) : [];
+        if (known && unknown.length > 0) {
+          ctx.addIssue({ code: "custom", path: ["styleOptions", group], message: `A ${GARMENT_TYPES[config.garmentType].noun}'s ${STYLE_GROUP_LABEL[group].toLowerCase()} options must use these ids: ${known.join(", ")} (not ${unknown.join(", ")})` });
+        }
       }
     }
     for (const group of Object.keys(config.styleOptions)) {

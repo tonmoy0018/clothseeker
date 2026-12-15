@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { GARMENT_TYPES, type Audience, type GarmentType } from "@/lib/catalog/garment-types";
+import { primaryAudience, type Audience, type GarmentType } from "@/lib/catalog/garment-types";
 import { SIZE_ORDER, sizeChartFor } from "@/lib/catalog/size-chart";
 import type { Size } from "@/lib/generated/prisma/enums";
 
@@ -56,7 +56,7 @@ function sizeFit(type: GarmentType, girths: readonly BodyGirth[], size: Size): S
   const chart = sizeChartFor(type);
   const row = chart.rows.find((r) => r.size === size);
   if (!row) return null;
-  const importance = IMPORTANCE[GARMENT_TYPES[type].audience];
+  const importance = IMPORTANCE[primaryAudience(type)];
   let score = 0;
   const lines = chart.columns.map((label, i): FitLine => {
     const range = row.cm[i] ?? [0, 0];

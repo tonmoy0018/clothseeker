@@ -25,6 +25,10 @@ Server-side renderer: [`lib/renderer/render.ts`](../../lib/renderer/render.ts) (
 
 A part's `print` repeats a motif (a decoration in a colour, or the customer's image) across the part, like printed fabric. The render plan turns its `tileCm` into a fraction of the picture width with `pictureWidthCm()` (from the placement areas' cm and fractions). The renderer tiles one repeat (the motif fills 70% of it, `PRINT_MOTIF`) over the part's base colour with sharp's `tile` composite, then recolours like a pattern (multiply or shade), so folds show through. The browser does the same with a canvas pattern. Production gets one print file per printed part (`print-<region>`): a single repeat at real size, 300 DPI, labelled with how often it repeats.
 
+## Custom areas (shapes the customer draws)
+
+A design's optional `zones` are shapes the customer drags around on one side of the garment (`lib/design/zones.ts`: the stroke is simplified to at most 64 corners; points are fractions of the picture). Each has its own colour and optional pattern, is priced like a pattern (`Custom area`, plus `Pattern` when patterned) and is validated against the template (allowed colours and patterns, a picture for its side, at least `MIN_ZONE_AREA`). In the plan a side gets `zones` only when it has some, so plans and renderer hashes of other designs don't change. The renderer rasterises each shape (`zoneMaskSvg`), multiplies it by the garment's outline (nothing lands on the backdrop) and paints it after the parts' colours, the same way (multiply or shade); the browser preview does the same in `recolor.ts`. The spec sheet lists each area; its shape is on the preview.
+
 ## Areas that trim to the fabric
 
 A placement area with `clipToFabric` lets customers put items anywhere in a large box (a whole part or the whole front), and keeps only what lands on the garment: the union of the region masks of the chosen style's picture (`fabricMaskKeys` in the render plan).
@@ -53,6 +57,10 @@ The customizable demo items (five dresses, two shirts, two panjabis) are designe
 ## Seeded garment pictures (drawn)
 
 [`prisma/seed-garments.ts`](../../prisma/seed-garments.ts) draws garments for seeded dresses without a `photoStyle` (and the test fixtures): near-white fabric with soft folds, seams and shadows (multiply keeps them visible under any colour), on a plain `#f3f2ef` background. It draws one picture per neckline × sleeve × length (27 fronts; 9 backs, which ignore the neckline), and each region's mask from exactly the same shapes, so they line up. The regions are Sleeves & straps (`straps`), Bodice and Skirt. `tests/unit/seed-garments.test.ts` checks that every print area stays on the fabric for every style and that regions never overlap. The seed uploads identical images once, and leaves a template that already has style pictures untouched.
+
+## Blueprint T-shirts (drawn per design)
+
+A made-to-measure T-shirt has no stored pictures: `checkDesign` gives each design its blueprint's own template (`lib/blueprint/template.ts`), whose garment pictures and masks are **blueprint keys** like `blueprint/front-body/tm0000-m-1070-720-460-210-180-1070.png`, the last segment encoding the whole blueprint. `storageAssets().product()` draws such a key with sharp from `blueprintPictureSvg` (`lib/blueprint/picture.ts`; 1200×1560, the seeded dresses' shape) instead of reading storage, once per render. So the render plan stays the only input and the output is deterministic; garments with stored pictures render exactly as before (`tests/unit/renderer.test.ts` is unchanged). Try-on and the 3D view use the same flat garment (`renderFlatGarment` with the drawn masks), with the blueprint's body length for the fit.
 
 ## Text without system fonts
 

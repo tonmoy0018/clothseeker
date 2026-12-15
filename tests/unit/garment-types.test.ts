@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GARMENT_TYPE_IDS, GARMENT_TYPES, STYLE_GROUP_LABEL, styleGroupsOf } from "@/lib/catalog/garment-types";
+import { BLUEPRINT_TYPES, GARMENT_TYPE_IDS, GARMENT_TYPES, garmentTypesFor, listedGarmentTypesFor, primaryAudience, STYLE_GROUP_LABEL, styleGroupsOf } from "@/lib/catalog/garment-types";
 import { sizeChartFor } from "@/lib/catalog/size-chart";
 import { priceDesign } from "@/lib/design/pricing";
 import { validateDesignAgainstTemplate } from "@/lib/design/validate";
@@ -55,5 +55,27 @@ describe("size charts", () => {
     expect(sizeChartFor("shirt").columns).toEqual(["Chest", "Waist", "Neck"]);
     expect(sizeChartFor("panjabi")).toBe(sizeChartFor("shirt"));
     for (const row of sizeChartFor("shirt").rows) expect(row.cm).toHaveLength(3);
+  });
+
+  it("a T-shirt, made in both cuts, has a chart for each and the men's by default", () => {
+    expect(sizeChartFor("tshirt", "women")).toBe(sizeChartFor("dress"));
+    expect(sizeChartFor("tshirt")).toBe(sizeChartFor("shirt"));
+  });
+});
+
+describe("made-to-measure T-shirts", () => {
+  it("are in both shop sections but never in their product grids", () => {
+    expect(GARMENT_TYPES.tshirt.audiences).toEqual(["men", "women"]);
+    expect(primaryAudience("tshirt")).toBe("men");
+    expect(garmentTypesFor("women")).toEqual(["dress", "tshirt"]);
+    expect(garmentTypesFor("men")).toEqual(["shirt", "panjabi", "tshirt"]);
+    expect(listedGarmentTypesFor("women")).toEqual(["dress"]);
+    expect(listedGarmentTypesFor("men")).toEqual(["shirt", "panjabi"]);
+    expect(BLUEPRINT_TYPES).toEqual(["tshirt"]);
+  });
+
+  it("offer fit, neckline, sleeves and hem", () => {
+    expect(styleGroupsOf("tshirt")).toEqual(["fit", "neckline", "sleeveLength", "hem"]);
+    expect(STYLE_GROUP_LABEL.hem).toBe("Hem");
   });
 });

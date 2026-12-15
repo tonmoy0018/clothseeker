@@ -4,6 +4,29 @@ The updates to the project: what changed, when, and who did it. Each update has 
 dated log of the steps in it. The names are agreed by the team;
 ## Updates
 
+### Custom areas: draw any shape and colour it — 2026-12-15 — Tonmoy Biswas
+
+- On the Fabric tab customers drag around any part of the garment, in any shape, and give that area its own colour or pattern; drawn areas can be moved or reshaped by their corners (up to 8). They're painted inside the garment only, in the preview, saved pictures, try-on and production, priced like a pattern, and listed on the spec sheet.
+- Commits / PR: `341c08e` and this update's merge
+
+**Log**
+- 2026-12-15 — Custom areas: design data, checks, price, renderer, editor drawing and tests.
+- 2026-12-15 — Shihab's T-shirt, home page and 3D view commits were only in his fork (no pull request), so they never reached the live site; merged them into main with the custom areas.
+
+### Design your own T-shirt (made to measure) — 2026-12-14 to 2026-12-15 — Md Shihab Uddin
+
+- Customers design a T-shirt from a blueprint: fit, neckline, sleeves, hem, size and six measurements, with a live drawing to scale and plain-language messages for values that can't be sewn. The saved design opens on the design screen, drawn to its measurements, for colours, text and decorations on the front, back or sleeves; it's priced with fit, sleeve and custom-measurement extras and ordered instantly.
+- The team gets a true-scale sewing pattern PDF for each one, and the spec sheet lists the blueprint.
+- Also: the 3D view is no longer offered in the shop, and the home page shows men's pieces beside women's.
+- Commits / PR: `a040865`, `6ab9fb8`, `0227289`, `f9c23c8`, `9a25b53`
+
+**Log**
+- 2026-12-14 — Part 1: blueprint form, measurements and limits, outline drawing, saving, docs and tests.
+- 2026-12-14 — Part 2: the design screen, previews, print files, try-on and 3D draw each T-shirt from its blueprint (pictures, masks and print areas, sleeves included); fit, sleeve and custom-measurement extras; instant ordering.
+- 2026-12-14 — Part 3: a true-scale sewing pattern PDF for the team (front, back, sleeves and neckband with seam allowances, grain lines, notches, measurements and a 5 cm check square; tiled on A4 plus one full-size page), placement pages per piece and finish, and the spec sheet lists the blueprint; seam lengths tested to match for every blueprint.
+- 2026-12-15 — "3D view" buttons removed from product pages and the design screen (the code stays, unused).
+- 2026-12-15 — Home page takes women's and men's pieces in turn, so both show in the hero and "New in".
+
 ### Live site's AI always on — 2026-12-14 — Tonmoy Biswas
 
 - The live site showed "AI studio offline" because no worker was running for it; its worker now starts by itself at login and restarts if it stops (`bash scripts/hosted-worker-agent.sh install`).
