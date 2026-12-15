@@ -2,11 +2,12 @@ import sharp, { type OverlayOptions, type Sharp } from "sharp";
 
 import { decorationLayerSvg, decorationSvg, repeatLayout, type DecorationId, type DecorationRepeat } from "@/lib/catalog/decorations";
 import { FINISH_LABEL, finishTextureSvg, type Finish, type FinishId } from "@/lib/catalog/finishes";
-import { patternSvg } from "@/lib/catalog/patterns";
-import type { AreaPlan, LayerOp, RenderPlan, Side, SidePlan } from "@/lib/design/normalize";
+import { patternSvg, type PatternId } from "@/lib/catalog/patterns";
+import type { AreaPlan, LayerOp, RegionFill, RenderPlan, Side, SidePlan } from "@/lib/design/normalize";
 import { applyFabricField, fabricField } from "@/lib/design/fabric-warp";
 import { applyMaterialLook } from "@/lib/design/material-look";
 import { luminance, shadeChannel, shadeFactor, shadeRange } from "@/lib/design/shade";
+import { zoneMaskSvg } from "@/lib/design/zones";
 import type { StorageAdapter } from "@/lib/storage/adapter";
 import { BUCKETS } from "@/lib/storage/buckets";
 
@@ -258,12 +259,14 @@ async function rawRgb(image: Sharp): Promise<Buffer> {
   return image.flatten({ background: "#ffffff" }).removeAlpha().raw().toBuffer();
 }
 
+type Paint = { color: string; pattern: { id: PatternId; color: string } | null; print?: RegionFill["print"] };
+
 async function regionOverlays(plan: SidePlan, garment: Garment, assets: Assets, recolor: RenderPlan["recolor"]): Promise<OverlayOptions[]> {
   const { width, height } = garment;
   const overlays: OverlayOptions[] = [];
-  const garmentRgb = recolor === "shade" && plan.fills.length > 0 ? await rawRgb(sharp(garment.data)) : null;
-  for (const fill of plan.fills) {
-    const mask = await maskRaw(fill.maskKey, width, height, assets);
+  const zones = plan.zones ?? [];
+  const garmentRgb = recolor === "shade" && plan.fills.length + zones.length > 0 ? await rawRgb(sharp(garment.data)) : null;
+  const paintOverlay = async (fill: Paint, mask: Buffer): Promise<OverlayOptions> => {
     let paintImage: Sharp;
     if (fill.print) {
       // All-over print: the motif repeated across the part, over its base colour.
@@ -282,9 +285,26 @@ async function regionOverlays(plan: SidePlan, garment: Garment, assets: Assets, 
         const factor = shadeFactor(luminance(garmentRgb[i] ?? 0, garmentRgb[i + 1] ?? 0, garmentRgb[i + 2] ?? 0), range);
         for (let k = 0; k < 3; k += 1) paint[i + k] = shadeChannel(paint[i + k] ?? 0, factor);
       }
-      overlays.push({ input: await rgbaFrom(paint, mask, width, height) });
-    } else {
-      overlays.push({ input: await rgbaFrom(paint, mask, width, height), blend: "multiply" });
+      return { input: await rgbaFrom(paint, mask, width, height) };
+    }
+    return { input: await rgbaFrom(paint, mask, width, height), blend: "multiply" };
+  };
+  for (const fill of plan.fills) {
+    overlays.push(await paintOverlay(fill, await maskRaw(fill.maskKey, width, height, assets)));
+  }
+  if (zones.length > 0) {
+    // Custom areas: the drawn shape, kept to the garment's outline (nothing is painted on the backdrop).
+    const outline = plan.outlineMaskKeys.length > 0 ? await unionMask(plan.outlineMaskKeys, width, height, assets) : null;
+    for (const zone of zones) {
+      const mask = await sharp(Buffer.from(zoneMaskSvg(zone.points, width, height)))
+        .resize(width, height, { fit: "fill" })
+        .flatten({ background: "#000000" })
+        .greyscale()
+        .extractChannel(0)
+        .raw()
+        .toBuffer();
+      if (outline) for (let p = 0; p < mask.length; p += 1) mask[p] = Math.round(((mask[p] ?? 0) * (outline[p] ?? 0)) / 255);
+      overlays.push(await paintOverlay(zone, mask));
     }
   }
   return overlays;

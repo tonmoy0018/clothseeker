@@ -5,6 +5,8 @@ import { patternSvg, type PatternId } from "@/lib/catalog/patterns";
 import { fabricField, type FabricField } from "@/lib/design/fabric-warp";
 import { applyMaterialLook } from "@/lib/design/material-look";
 import { luminance, shadeChannel, shadeFactor, shadeRange } from "@/lib/design/shade";
+import { zonePathData } from "@/lib/design/zones";
+import type { ZonePoint } from "@/types/design-spec";
 
 // Browser version of the server's region recolor (lib/renderer/render.ts): the region's color or
 // pattern gets the mask as alpha and goes onto the garment: multiplied for drawings, or lit by the
@@ -13,7 +15,9 @@ import { luminance, shadeChannel, shadeFactor, shadeRange } from "@/lib/design/s
 
 /** An all-over print as drawn in the browser: the motif image and how often it repeats (fraction of the width). */
 export type ClientPrint = { url: string; tile: number };
-export type ClientFill = { maskUrl: string; color: string; pattern: { id: PatternId; color: string } | null; print?: ClientPrint | null };
+type ClientPaint = { color: string; pattern: { id: PatternId; color: string } | null; print?: ClientPrint | null };
+/** A part's colour (its mask picture), or a custom area the customer drew (its outline, kept to the garment's masks). */
+export type ClientFill = ClientPaint & ({ maskUrl: string } | { polygon: readonly ZonePoint[]; clipUrls: readonly string[] });
 /** A fabric whose look goes over the whole garment (every region's mask), like the server's plan.material. */
 export type ClientMaterial = { id: MaterialId; pictureWidthCm: number; maskUrls: readonly string[] };
 
@@ -52,6 +56,19 @@ function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   return ctx;
 }
 
+/** The masks' union (per-pixel maximum) as a white-on-black canvas. */
+async function maskUnion(maskUrls: readonly string[], width: number, height: number): Promise<HTMLCanvasElement> {
+  const union = document.createElement("canvas");
+  union.width = width;
+  union.height = height;
+  const unionCtx = context2d(union);
+  unionCtx.fillStyle = "#000000";
+  unionCtx.fillRect(0, 0, width, height);
+  unionCtx.globalCompositeOperation = "lighten";
+  for (const url of maskUrls) unionCtx.drawImage(await loadImage(url), 0, 0, width, height);
+  return union;
+}
+
 /** Garment image with region colors applied, as a canvas `width` px wide. */
 export async function composeGarment(
   garmentUrl: string,
@@ -71,14 +88,24 @@ export async function composeGarment(
   const original = recolor === "shade" && fills.length > 0 ? ctx.getImageData(0, 0, width, height).data : null;
 
   for (const fill of fills) {
-    const mask = await loadImage(fill.maskUrl);
     const maskCanvas = document.createElement("canvas");
     maskCanvas.width = width;
     maskCanvas.height = height;
     const maskCtx = context2d(maskCanvas);
     maskCtx.fillStyle = "#000000";
     maskCtx.fillRect(0, 0, width, height);
-    maskCtx.drawImage(mask, 0, 0, width, height);
+    if ("maskUrl" in fill) {
+      maskCtx.drawImage(await loadImage(fill.maskUrl), 0, 0, width, height);
+    } else {
+      // The drawn shape, then multiplied by the garment's outline so nothing goes on the backdrop.
+      maskCtx.fillStyle = "#ffffff";
+      maskCtx.fill(new Path2D(zonePathData(fill.polygon, width, height)));
+      if (fill.clipUrls.length > 0) {
+        maskCtx.globalCompositeOperation = "multiply";
+        maskCtx.drawImage(await maskUnion(fill.clipUrls, width, height), 0, 0);
+        maskCtx.globalCompositeOperation = "source-over";
+      }
+    }
     const maskPixels = maskCtx.getImageData(0, 0, width, height).data;
 
     const paint = document.createElement("canvas");

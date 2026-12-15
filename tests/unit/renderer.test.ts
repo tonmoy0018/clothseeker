@@ -91,6 +91,33 @@ describe("renderPreview", () => {
   });
 });
 
+describe("custom areas", () => {
+  // A band across the skirt, wider than the dress: painted wine on the dress, never on the backdrop.
+  const band = validSpec({
+    parts: {},
+    zones: [{ id: "z1", side: "front", color: "#722f37", points: [[0, 0.7], [1, 0.7], [1, 0.85], [0, 0.85]] }],
+  });
+
+  it("paints the drawn shape only where it covers the garment", async () => {
+    const preview = await renderPreview(normalizeForRender(band, TEMPLATE), "front", assets);
+    snapshot("preview-zone.png", preview);
+    const on = await pixel(preview, 600, 1200);
+    expect(on.r).toBeGreaterThan(on.g + 30);
+    const backdrop = await pixel(preview, 20, 1200);
+    expect(Math.abs(backdrop.r - 0xf3)).toBeLessThanOrEqual(2);
+    expect(Math.abs(backdrop.g - 0xf2)).toBeLessThanOrEqual(2);
+    // Above the band: the garment's own grey.
+    const above = await pixel(preview, 600, 1000);
+    expect(Math.abs(above.r - above.g)).toBeLessThan(6);
+  });
+
+  it("is deterministic", async () => {
+    const plan = normalizeForRender(band, TEMPLATE);
+    const [a, b] = await Promise.all([renderPreview(plan, "front", assets), renderPreview(plan, "front", assets)]);
+    expect(sha(a)).toBe(sha(b));
+  });
+});
+
 describe("renderFlatGarment", () => {
   it("cuts the garment out onto a transparent background", async () => {
     const flat = await renderFlatGarment(normalizeForRender(validSpec(), TEMPLATE), assets, [KEYS.strapsFront, KEYS.bodiceFront, KEYS.skirtFront]);

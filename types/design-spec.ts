@@ -96,6 +96,26 @@ export type PartPrint = z.infer<typeof partPrintSchema>;
 
 export const designLayerSchema = z.discriminatedUnion("kind", [textLayerSchema, imageLayerSchema, decorationLayerSchema]);
 
+/** Corners of a custom area's outline. */
+export const ZONE_POINTS = { min: 3, max: 64 } as const;
+export const MAX_ZONES = 8;
+/** A point on the garment picture: [x, y] as fractions of its width and height. */
+const zonePoint = z.tuple([fraction, fraction]);
+export type ZonePoint = [number, number];
+
+/**
+ * A custom area: a shape the customer drew on one side of the garment (lib/design/zones.ts), made in
+ * its own colour, optionally with a pattern. Drawn over the parts' colours, inside the garment's outline.
+ */
+export const designZoneSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  side: z.enum(["front", "back"]),
+  points: z.array(zonePoint).min(ZONE_POINTS.min).max(ZONE_POINTS.max),
+  color: hex,
+  pattern: z.object({ id: z.enum(PATTERN_IDS), color: hex }).optional(),
+});
+export type DesignZone = z.infer<typeof designZoneSchema>;
+
 export const MAX_LAYERS_TOTAL = 30;
 /** Decoration motifs across the whole design (a border counts each repeat), to keep rendering quick. */
 export const MAX_MOTIFS_TOTAL = 80;
@@ -122,6 +142,8 @@ export const designSpecSchema = z.object({
       .refine((part) => !(part.pattern && part.print), "A part can have a pattern or an all-over print, not both"),
   ),
   layers: z.array(designLayerSchema).max(MAX_LAYERS_TOTAL, `A design can have at most ${MAX_LAYERS_TOTAL} layers`),
+  /** Custom areas drawn by the customer, painted in this order; absent on designs without any. */
+  zones: z.array(designZoneSchema).max(MAX_ZONES, `A design can have at most ${MAX_ZONES} custom areas`).optional(),
   startedFrom: z.enum(["shop", "photo", "description"]),
   referencePhotoKey: storageKey.optional(),
 });

@@ -20,7 +20,8 @@ import { validateDesignAgainstTemplate, type DesignIssue } from "@/lib/design/va
 import type { Size } from "@/lib/generated/prisma/enums";
 import { formatBDT } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { designSpecSchema, type DesignLayer, type DesignSpec } from "@/types/design-spec";
+import { zoneFromStroke } from "@/lib/design/zones";
+import { designSpecSchema, type DesignLayer, type DesignSpec, type DesignZone, type ZonePoint } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
 import { addDesignToCartAction, saveDesignAction, uploadDesignImageAction, type DesignActionResult } from "./actions";
@@ -38,6 +39,8 @@ import { MaterialPicker } from "./material-picker";
 import { PersonaliseTab } from "./personalise-tab";
 import { composeGarment, decorationDataUrl, fabricFieldFor, loadImage, offFabricOverlay, type ClientFill, type ClientMaterial, type ClientPrint } from "./recolor";
 import { StyleTab } from "./style-tab";
+import { ZoneOverlay } from "./zone-overlay";
+import { ZonesPanel } from "./zones-panel";
 
 const HISTORY_LIMIT = 50;
 
@@ -134,6 +137,9 @@ export function DesignEditor(props: DesignEditorProps) {
   const [uploadUrls, setUploadUrls] = useState<Record<string, string>>(props.initialDesign?.uploadUrls ?? {});
   const [side, setSide] = useState<"front" | "back">("front");
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  /** The custom area being coloured, and whether the customer is drawing a new one on the preview. */
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [drawingZone, setDrawingZone] = useState(false);
   const [activeAreaId, setActiveAreaId] = useState<string | null>(config.placementAreas.find((a) => a.side === "front")?.id ?? null);
   const [garments, setGarments] = useState<{ front: HTMLCanvasElement | null; back: HTMLCanvasElement | null }>({ front: null, back: null });
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -197,17 +203,27 @@ export function DesignEditor(props: DesignEditorProps) {
     [uploadUrls, widthCm],
   );
 
+  const zones = spec.zones;
   const fillsBySide = useMemo(() => {
-    const fills = (s: "front" | "back"): ClientFill[] =>
-      config.regions.flatMap((region) => {
+    const fills = (s: "front" | "back"): ClientFill[] => {
+      const regionFills = config.regions.flatMap((region): ClientFill[] => {
         const part = spec.parts[region.id];
         const maskKey = pictures[s].maskFor(region.id);
         const maskUrl = maskKey ? props.imageUrls[maskKey] : undefined;
         if (!part || !maskUrl || !region.recolorable) return [];
         return [{ maskUrl, color: part.color, pattern: part.pattern ?? null, print: clientPrint(part.print) }];
       });
+      // Custom areas go over the parts' colours, kept to the garment's outline (as the server draws them).
+      const clipUrls = config.regions.flatMap((r) => {
+        const key = pictures[s].maskFor(r.id);
+        const url = key ? props.imageUrls[key] : undefined;
+        return url ? [url] : [];
+      });
+      const zoneFills = (zones ?? []).filter((z) => z.side === s).map((z): ClientFill => ({ polygon: z.points, clipUrls, color: z.color, pattern: z.pattern ?? null }));
+      return [...regionFills, ...zoneFills];
+    };
     return { front: fills("front"), back: fills("back") };
-  }, [config.regions, pictures, spec.parts, props.imageUrls, clientPrint]);
+  }, [config.regions, pictures, spec.parts, zones, props.imageUrls, clientPrint]);
 
   // The chosen fabric's look over the whole garment, as the server draws it (plan.material).
   const materialBySide = useMemo(() => {
@@ -343,13 +359,18 @@ export function DesignEditor(props: DesignEditorProps) {
 
   /** The allowed colour that stands out most from the garment where a new item goes (its box in the area). */
   function contrastingColor(area: PlacementArea, box: LayerBox): string {
-    const garment = garments[area.side];
+    return colorAgainst(area.side, { x: area.rect.x + box.x * area.rect.w, y: area.rect.y + box.y * area.rect.h, w: box.w * area.rect.w, h: box.h * area.rect.h });
+  }
+
+  /** The allowed colour that stands out most from the garment inside `rect` (fractions of the picture). */
+  function colorAgainst(s: "front" | "back", rect: { x: number; y: number; w: number; h: number }): string {
+    const garment = garments[s];
     const ctx = garment?.getContext("2d");
     if (!garment || !ctx) return defaultColor;
-    const x = Math.round((area.rect.x + box.x * area.rect.w) * garment.width);
-    const y = Math.round((area.rect.y + box.y * area.rect.h) * garment.height);
-    const w = Math.max(1, Math.round(box.w * area.rect.w * garment.width));
-    const h = Math.max(1, Math.round(box.h * area.rect.h * garment.height));
+    const x = Math.round(rect.x * garment.width);
+    const y = Math.round(rect.y * garment.height);
+    const w = Math.max(1, Math.round(rect.w * garment.width));
+    const h = Math.max(1, Math.round(rect.h * garment.height));
     const data = ctx.getImageData(x, y, w, h).data;
     let total = 0;
     let count = 0;
@@ -370,6 +391,36 @@ export function DesignEditor(props: DesignEditorProps) {
 
   function updateLayer(id: string, patch: (layer: DesignLayer) => DesignLayer) {
     commit((s) => ({ ...s, layers: s.layers.map((l) => (l.id === id ? patch(l) : l)) }));
+  }
+
+  // ── custom areas ──
+  function addZone(stroke: ZonePoint[]) {
+    const points = zoneFromStroke(stroke);
+    setDrawingZone(false);
+    if (!points) {
+      setMessage({ kind: "error", text: "That area is too small. Drag around a bigger part of the garment." });
+      return;
+    }
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
+    const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const zone: DesignZone = { id: newLayerId(), side, points, color: colorAgainst(side, box) };
+    commit((s) => ({ ...s, zones: [...(s.zones ?? []), zone] }));
+    setSelectedZoneId(zone.id);
+  }
+
+  function updateZone(id: string, patch: (zone: DesignZone) => DesignZone) {
+    commit((s) => ({ ...s, zones: (s.zones ?? []).map((z) => (z.id === id ? patch(z) : z)) }));
+  }
+
+  function deleteZone(id: string) {
+    commit((s) => {
+      const { zones: current, ...rest } = s;
+      const left = (current ?? []).filter((z) => z.id !== id);
+      // No areas left: stored without the list, so the design reads the same as before.
+      return left.length > 0 ? { ...rest, zones: left } : rest;
+    });
+    setSelectedZoneId(null);
   }
 
   function moveLayer(id: string, direction: -1 | 1) {
@@ -603,6 +654,21 @@ export function DesignEditor(props: DesignEditorProps) {
               onPrinted={(drawn, printed) => {
                 if (drawn === garments.front) printedRef.current = { garment: drawn, printed };
               }}
+              overlay={
+                tab === "fabric"
+                  ? (size) => (
+                      <ZoneOverlay
+                        {...size}
+                        zones={(spec.zones ?? []).filter((z) => z.side === side)}
+                        selectedId={selectedZoneId}
+                        drawing={drawingZone}
+                        onDrawn={addZone}
+                        onSelect={setSelectedZoneId}
+                        onReshape={(id, points) => updateZone(id, (z) => ({ ...z, points }))}
+                      />
+                    )
+                  : undefined
+              }
             />
           ) : (
             <div className="flex aspect-[1200/1560] w-full max-w-[560px] items-center justify-center text-sm text-muted-foreground">Loading fonts…</div>
@@ -776,6 +842,27 @@ export function DesignEditor(props: DesignEditorProps) {
                 <FabricTab config={config} spec={spec} regions={colorableRegions} noun={garment.noun} uploadUrls={uploadUrls} uploadState={uploadState} onUpload={uploadAsset} onChangeParts={(change) => commit((s) => ({ ...s, parts: change(s.parts) }))} />
               ) : (
                 config.materials.options.length <= 1 && <p className="text-sm text-muted-foreground">This {garment.noun} comes in one fabric.</p>
+              )}
+              {pictures[side].garmentKey !== null && (
+                <ZonesPanel
+                  config={config}
+                  zones={spec.zones ?? []}
+                  side={side}
+                  noun={garment.noun}
+                  selectedId={selectedZoneId}
+                  drawing={drawingZone}
+                  onDraw={(on) => {
+                    setDrawingZone(on);
+                    if (on) setSelectedZoneId(null);
+                  }}
+                  onSelect={(id) => {
+                    setSelectedZoneId(id);
+                    const zone = spec.zones?.find((z) => z.id === id);
+                    if (zone && zone.side !== side) showSide(zone.side);
+                  }}
+                  onChange={updateZone}
+                  onDelete={deleteZone}
+                />
               )}
             </div>
           </div>

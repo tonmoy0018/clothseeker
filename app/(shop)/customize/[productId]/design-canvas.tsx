@@ -1,7 +1,7 @@
 "use client";
 
 import type { Canvas as FabricCanvas, FabricObject } from "fabric";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { decorationLayerSvg, decorationSvg, isPlainDecoration, repeatLayout, type DecorationRepeat } from "@/lib/catalog/decorations";
 import { finishTextureSvg, type FinishId } from "@/lib/catalog/finishes";
@@ -33,6 +33,8 @@ type DesignCanvasProps = {
   onRejected: (message: string) => void;
   /** The garment as drawn, with its items printed on it (for the live mirror). */
   onPrinted?: (garment: HTMLCanvasElement, printed: HTMLCanvasElement) => void;
+  /** Drawn exactly over the garment (custom areas), given its size on screen. */
+  overlay?: (size: { width: number; height: number }) => ReactNode;
 };
 
 type FabricModule = typeof import("fabric");
@@ -330,8 +332,9 @@ export function DesignCanvas(props: DesignCanvasProps) {
   }, [ready, width, resetTick, props.garment, props.offFabric, props.field, props.areas, props.layers, props.uploadUrls, props.selectedLayerId, props.activeAreaId]);
 
   return (
-    <div ref={wrapperRef} className="w-full max-w-[560px]" data-testid="design-canvas">
+    <div ref={wrapperRef} className="relative w-full max-w-[560px]" data-testid="design-canvas">
       <canvas ref={elementRef} aria-label="Design canvas: drag items to move, use the corner handles to resize or rotate" />
+      {props.garment && props.overlay?.({ width, height: Math.round((props.garment.height * width) / props.garment.width) })}
       {!props.garment && <div className="flex aspect-[1200/1560] w-full items-center justify-center rounded-xl bg-muted text-sm text-muted-foreground">Loading…</div>}
     </div>
   );

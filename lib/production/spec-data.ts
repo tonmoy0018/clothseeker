@@ -97,7 +97,14 @@ export async function specSheetData(
         : part.print
           ? printDescription(part.print, template)
           : null,
-    })),
+    })).concat(
+      // Custom areas the customer drew: their shape is on the design preview.
+      (spec.data.zones ?? []).map((zone, i) => ({
+        region: `Custom area ${i + 1} (${zone.side}, shape on the preview)`,
+        color: colourName(zone.color, template),
+        pattern: zone.pattern ? `${PATTERNS.find((p) => p.id === zone.pattern?.id)?.label ?? zone.pattern.id} in ${colourName(zone.pattern.color, template)}` : null,
+      })),
+    ),
     // The fabric first (the garment's own when the design didn't choose one), then the template's style
     // groups when it's still readable, else whatever the design recorded.
     styleOptions: [

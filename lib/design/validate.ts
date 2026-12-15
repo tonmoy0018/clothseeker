@@ -5,6 +5,9 @@ import type { Size } from "@/lib/generated/prisma/enums";
 import { MAX_LAYERS_PER_AREA, MAX_MOTIFS_TOTAL, type DesignLayer, type DesignSpec } from "@/types/design-spec";
 import { styleOptionsFor, templateStyleGroups, type PlacementArea, type TemplateConfig } from "@/types/template";
 
+import { garmentPicture } from "./garment-variant";
+import { MIN_ZONE_AREA, polygonArea } from "./zones";
+
 // Business rules a DesignSpec must satisfy against the CURRENT template. Pure, so the browser can
 // show the same messages, but only the server's result counts.
 
@@ -159,6 +162,32 @@ export function validateDesignAgainstTemplate(spec: DesignSpec, template: Templa
       }
     }
   }
+
+  const zoneIds = new Set<string>();
+  (spec.zones ?? []).forEach((zone, index) => {
+    const path = `zones.${index}`;
+    if (zoneIds.has(zone.id)) {
+      add(path, "Duplicate custom area.");
+    }
+    zoneIds.add(zone.id);
+    if (garmentPicture(template, zone.side, spec.styleOptions).garmentKey === null) {
+      add(`${path}.side`, `This ${noun} has no ${zone.side} to draw on.`);
+    }
+    if (polygonArea(zone.points) < MIN_ZONE_AREA) {
+      add(`${path}.points`, "A custom area is too small. Draw a bigger shape.");
+    }
+    if (!allowedColors.has(zone.color)) {
+      add(`${path}.color`, `That color isn't available for this ${noun}.`);
+    }
+    if (zone.pattern) {
+      if (!template.allowedPatterns.includes(zone.pattern.id)) {
+        add(`${path}.pattern`, `That pattern isn't available for this ${noun}.`);
+      }
+      if (!allowedColors.has(zone.pattern.color)) {
+        add(`${path}.pattern.color`, `That pattern color isn't available for this ${noun}.`);
+      }
+    }
+  });
 
   const areas = new Map(template.placementAreas.map((a) => [a.id, a]));
   const perArea = new Map<string, number>();

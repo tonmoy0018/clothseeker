@@ -28,6 +28,14 @@ export type RegionFill = {
   print: PrintFill | null;
 };
 
+/** A custom area drawn by the customer: its outline (fractions of the picture, rounded) and how it's coloured. */
+export type ZoneFill = {
+  id: string;
+  points: [number, number][];
+  color: string;
+  pattern: { id: PatternId; color: string } | null;
+};
+
 /** A production file for an all-over print: one tile of the motif at its real size. */
 export type PrintTile = { regionId: string; label: string; tileCm: number } & (
   | { kind: "image"; assetKey: string }
@@ -73,6 +81,8 @@ export type SidePlan = {
   /** The garment's outline on this picture (every region's mask): items are shaped to the fabric inside it. */
   outlineMaskKeys: string[];
   fills: RegionFill[];
+  /** Custom areas on this side, painted over the fills inside the outline; absent when there are none (plans unchanged). */
+  zones?: ZoneFill[];
   areas: AreaPlan[];
 };
 
@@ -160,8 +170,17 @@ export function normalizeForRender(spec: DesignSpec, template: TemplateConfig): 
   const sidePlan = (side: Side): SidePlan => {
     // The picture for the chosen neckline/sleeve/length, if the template has one.
     const picture = garmentPicture(template, side, spec.styleOptions);
+    const zones: ZoneFill[] = (spec.zones ?? [])
+      .filter((zone) => zone.side === side)
+      .map((zone) => ({
+        id: zone.id,
+        points: zone.points.map(([x, y]): [number, number] => [r4(x), r4(y)]),
+        color: zone.color.toLowerCase(),
+        pattern: zone.pattern ? { id: zone.pattern.id, color: zone.pattern.color.toLowerCase() } : null,
+      }));
     return {
       side,
+      ...(zones.length > 0 ? { zones } : {}),
       garmentKey: picture.garmentKey,
       outlineMaskKeys: outline[side],
       // Template region order is the paint order, independent of how the spec's object was built.

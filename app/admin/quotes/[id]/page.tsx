@@ -89,6 +89,11 @@ export default async function AdminQuotePage({ params }: PageProps<"/admin/quote
                   .map(([region, part]) => `${region}: ${part.color}${part.pattern ? ` with ${part.pattern.id}` : ""}`)
                   .join(" · ") || "Original colours"}
               </p>
+              {spec.zones && spec.zones.length > 0 && (
+                <p>
+                  {spec.zones.map((zone, i) => `Custom area ${i + 1} (${zone.side}): ${zone.color}${zone.pattern ? ` with ${zone.pattern.id}` : ""}`).join(" · ")}
+                </p>
+              )}
               <p>{spec.layers.length} added item(s) (text, images, decorations)</p>
             </section>
           )}

@@ -54,7 +54,9 @@ export function priceDesign(spec: DesignSpec, template: TemplateConfig, basePric
     }
   }
 
-  const patterned = Object.values(spec.parts).filter((p) => p.pattern).length;
+  const zones = spec.zones ?? [];
+  // A custom area's pattern is priced like a part's, on top of the area itself.
+  const patterned = Object.values(spec.parts).filter((p) => p.pattern).length + zones.filter((z) => z.pattern).length;
   const printed = Object.values(spec.parts).filter((p) => p.print).length;
   // Embroidered or sequinned items are priced by their finish instead (per motif in a border).
   const printLayers = spec.layers.filter((l) => !l.finish);
@@ -65,6 +67,8 @@ export function priceDesign(spec: DesignSpec, template: TemplateConfig, basePric
   const images = printLayers.reduce((sum, l) => sum + (l.kind === "image" && !isCutout(l) ? layerMotifs(l) : 0), 0);
   const finished = (finish: (typeof FINISH_IDS)[number]) => spec.layers.reduce((sum, l) => sum + (l.finish === finish ? Math.max(1, layerMotifs(l)) : 0), 0);
   for (const line of [
+    // A custom area is a separate piece of fabric cut to the customer's shape: priced like a pattern.
+    countLine("Custom area", zones.length, template.addOns.patternMinor),
     countLine("Pattern", patterned, template.addOns.patternMinor),
     // An all-over print is printed fabric: priced like a pattern.
     countLine("All-over print", printed, template.addOns.patternMinor),
